@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080912" />
+    <title>Chroma · 화음 시각화</title>
+    <link rel="icon" href="./assets/mark-DIL8HU_a.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/chroma-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Chroma" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <script type="module" crossorigin src="./assets/index-EtO_dhbJ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CRirKjq5.css">
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2036%2036'%3e%3cdefs%3e%3clinearGradient%20id='c'%20x2='1'%20y2='.4'%3e%3cstop%20stop-color='%2363efed'/%3e%3cstop%20offset='.47'%20stop-color='%239d8aff'/%3e%3cstop%20offset='1'%20stop-color='%23ff83b3'/%3e%3c/linearGradient%3e%3c/defs%3e%3cpath%20stroke='url(%23c)'%20stroke-width='4'%20stroke-linecap='round'%20fill='none'%20d='M3%2017v5m6-11v16m6-22v26m6-22v15m6-12v16m6-12v4'/%3e%3c/svg%3e" alt="" />Chroma</div>
+      <nav aria-label="시각화 방식">
+        <button data-view="stars" aria-pressed="true" title="공통음과 화음 연결">
+          <svg>
+            <path d="m5 8 9-4 5 10-9 6-5-12" />
+            <circle cx="5" cy="8" r="2" />
+            <circle cx="14" cy="4" r="2" />
+            <circle cx="19" cy="14" r="2" />
+            <circle cx="10" cy="20" r="2" /></svg
+          >별자리
+        </button>
+        <button data-view="flow" aria-pressed="false" title="시간에 따른 성부 이동">
+          <svg><path d="M2 6q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 18q5-4 10 0t10 0" /></svg>흐름
+        </button>
+        <button data-view="mesh" aria-pressed="false" title="완전5도와 장·단3도 격자">
+          <svg><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 0L3 17h18L12 2ZM3 7h18l-9 15Z" /></svg>톤네츠
+        </button>
+      </nav>
+      <div class="right">
+        <button id="open">
+          <svg><path d="M12 16V3m-6 6 6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4" /></svg>MIDI 열기
+        </button>
+        <input type="file" id="file" accept=".mid,.midi" hidden />
+        <button id="full" title="전체 화면" aria-label="전체 화면">
+          <svg><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <canvas aria-label="화음과 성부 진행"></canvas>
+      <section class="current">
+        <small>현재 코드</small>
+        <h1 id="chord"></h1>
+        <div id="tones"></div>
+      </section>
+      <button id="settings" popovertarget="options" aria-label="화면 설정" title="화면 설정">
+        <svg>
+          <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
+          <circle cx="8" cy="7" r="2.5" />
+          <circle cx="16" cy="17" r="2.5" />
+        </svg>
+      </button>
+      <div id="options" popover>
+        <label>음 이름 표시<input type="checkbox" id="labels" checked /></label>
+        <label>빛의 세기<input type="range" id="glow" min="0" max="1.6" step="0.05" value="1" /></label>
+        <button id="reset">기본 예제 불러오기</button>
+      </div>
+      <output id="message" role="status" hidden></output>
+    </main>
+    <footer>
+      <div id="timeline" aria-label="코드 진행"></div>
+      <div class="seek">
+        <span id="elapsed">0:00</span>
+        <input id="position" type="range" step=".01" value="0" min="0" aria-label="재생 위치" />
+        <span id="duration"></span>
+      </div>
+      <div class="player">
+        <div class="track">
+          <div class="cover">
+            <svg>
+              <path d="M9 17V5l11-2v12M9 9l11-2" />
+              <ellipse cx="6" cy="17.5" rx="3" ry="2.5" />
+              <ellipse cx="17" cy="15.5" rx="3" ry="2.5" />
+            </svg>
+          </div>
+          <div class="title"><b id="name"></b><span id="meta"></span></div>
+        </div>
+        <div class="controls">
+          <button id="loop" title="반복 재생" aria-pressed="true" aria-label="반복 재생">
+            <svg>
+              <path d="M19 8l-4-4m4 4-4 4M19 8H7q-4 0-4 4v2m2 2 4 4m-4-4 4-4m-4 4h12q4 0 4-4v-2" />
+            </svg>
+          </button>
+          <button id="prev" title="이전 코드" aria-label="이전 코드">
+            <svg class="solid"><path d="M5 5h2v14H5zm14 0L8 12l11 7Z" /></svg>
+          </button>
+          <button id="play" title="재생" aria-label="재생">
+            <svg class="solid"><path id="symbol" d="M7 4v16l13-8Z" /></svg>
+          </button>
+          <button id="next" title="다음 코드" aria-label="다음 코드">
+            <svg class="solid"><path d="M17 5h2v14h-2zM5 5l11 7-11 7Z" /></svg>
+          </button>
+          <button id="speed" title="재생 속도" aria-label="재생 속도">1×</button>
+        </div>
+        <div class="volume right">
+          <button id="mute" title="음소거" aria-label="음소거">
+            <svg>
+              <path d="M3 9h4l5-5v16l-5-5H3Z" />
+              <path id="sound" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+            </svg>
+          </button>
+          <input type="range" id="volume" min="0" max="1" value=".62" step=".01" aria-label="음량" />
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

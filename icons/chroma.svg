@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="night" x2=".94" y2="1">
+      <stop stop-color="#181934"/><stop offset=".6" stop-color="#0d0b22"/><stop offset="1" stop-color="#191237"/>
+    </linearGradient>
+    <linearGradient id="spectrum" gradientUnits="userSpaceOnUse" x1="79" y1="209" x2="434" y2="290">
+      <stop stop-color="#65f8ea"/><stop offset=".24" stop-color="#62c8ff"/>
+      <stop offset=".50" stop-color="#a596ff"/><stop offset=".75" stop-color="#d68afa"/><stop offset="1" stop-color="#ff7aaf"/>
+    </linearGradient>
+    <filter id="halo" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="36"/>
+    </filter>
+    <path id="wave" fill="none" stroke="url(#spectrum)" stroke-linecap="round" stroke-width="42"
+      d="M85 242v54 M142 186v170 M199 112v288 M256 150v176 M313 196v163 M370 173v134 M427 231v53"/>
+  </defs>
+  <path fill="url(#night)" d="M0 0h512v512H0z"/>
+  <use href="#wave" filter="url(#halo)" opacity=".56"/>
+  <use href="#wave"/>
+</svg>
