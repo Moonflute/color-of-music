@@ -37,4 +37,4 @@ npm run dev
 
 ## GitHub Pages 배포
 
-GitHub Pages는 `gh-pages` 브랜치의 루트에서 정적 파일을 제공합니다. `main`은 소스 코드용입니다. 업데이트하려면 `npm run build`를 실행한 뒤 `dist/`의 내용을 `gh-pages` 루트에 동기화하고 `.nojekyll`을 유지한 채 커밋하고 푸시합니다. 빌드 단계에서 오프라인 캐시 버전과 파일 목록을 자동으로 갱신합니다.
+`main`에 푸시하면 [GitHub Actions](https://github.com/Moonflute/color-of-music/actions/workflows/pages.yml)가 의존성 설치, 테스트, 빌드 순으로 실행합니다. 모든 단계가 성공하면 `dist/`를 GitHub Pages에 배포합니다. Actions 화면에서 **Run workflow**로 다시 배포할 수도 있습니다. 빌드 단계에서 오프라인 캐시 버전과 파일 목록을 자동으로 갱신합니다.
