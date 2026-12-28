@@ -84,13 +84,19 @@ $('full').onclick = () =>
   document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 document.onfullscreenchange = () =>
   describe('full', document.fullscreenElement ? '전체 화면 종료' : '전체 화면')
-for (const button of document.querySelectorAll('nav button')) {
-  button.onclick = () => {
-    document.querySelector('nav [aria-pressed=true]').setAttribute('aria-pressed', 'false')
-    button.setAttribute('aria-pressed', 'true')
-    view = button.dataset.view
-    dirty = true
-  }
+const views = [...document.querySelectorAll('nav button[data-view]')]
+function selectView() {
+  const target = views.find(button => button.dataset.view === location.hash.slice(1)) || views[0]
+  view = target.dataset.view
+  for (const button of views) button.setAttribute('aria-pressed', button === target)
+  dirty = true
+}
+for (const button of views) button.onclick = () => { location.hash = button.dataset.view }
+window.addEventListener('hashchange', selectView)
+selectView()
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('오프라인 저장 실패', error))
 }
 
 function go(time) {
