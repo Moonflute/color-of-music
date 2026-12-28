@@ -3,12 +3,18 @@ import { detect } from '@tonaljs/chord-detect'
 
 const { Midi } = midiPackage
 const names = 'C C# D D# E F F# G G# A A# B'.split(' ')
-export const pitch = (n) => names[n % 12].replace('#', '♯')
+const displayNames = 'C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' ')
+export const pitch = (n) => displayNames[n % 12]
+const displayChord = (label) =>
+  label
+    ?.replace(/M(?=\/|$)/, '')
+    .replace(/(^|\/)([A-G]#?)/g, (_, slash, root) => slash + pitch(names.indexOf(root)))
+    .replaceAll('#', '♯')
 export const color = (n) =>
   [
     '#ff759b',
     '#fb856c',
-    '#ffc261',
+    '#ff983e',
     '#f2e878',
     '#66efd1',
     '#50d5f9',
@@ -17,22 +23,36 @@ export const color = (n) =>
     '#c58bff',
     '#ea82ee',
     '#ffa477',
-    '#ffcb78',
+    '#ffcf72',
   ][n % 12]
 
-function chord(notes, start, end) {
+export function chord(notes, start = 0, end = 1) {
   const tones = [...new Set(notes.map((n) => n % 12))]
   const label = detect(tones.map((n) => names[n]))[0]
+  const root = names.indexOf(label?.match(/^[A-G]#?/)?.[0])
+  const contains = (interval) => tones.includes((root + interval) % 12)
+  const quality =
+    root < 0
+      ? null
+      : contains(7) && contains(4)
+        ? 'major'
+        : contains(7) && contains(3)
+          ? 'minor'
+          : contains(6) && contains(3)
+            ? 'dim'
+            : null
   return {
+    root,
+    quality,
     start,
     end,
     tones,
     notes,
-    label: label?.replaceAll('#', '♯') || (tones.length < 3 ? tones.map(pitch).join(' · ') || '—' : '…'),
+    label: displayChord(label) || (tones.length < 3 ? tones.map(pitch).join(' · ') || '—' : '…'),
   }
 }
 
-// A sequence of isolated seventh chords for comparing the three views.
+// Isolated chord exercise ending with B → C and F → E in the upper voices.
 export function study() {
   const voicings = [
     [48, 59, 64, 67],
@@ -40,9 +60,9 @@ export function study() {
     [41, 57, 60, 64],
     [43, 59, 62, 65],
     [40, 55, 59, 62],
-    [45, 55, 60, 64],
     [38, 53, 57, 60],
     [43, 53, 59, 62],
+    [48, 52, 60, 67],
   ]
   const chords = voicings.map((notes, i) => chord(notes, i * 3, i * 3 + 3))
   const notes = chords.flatMap((c) =>
@@ -53,7 +73,7 @@ export function study() {
       velocity: 0.73,
     })),
   )
-  return { name: 'Chord Study No. 1', bpm: 80, duration: 24, notes, chords }
+  return { key: 0, name: 'Chord Study No. 1', bpm: 80, duration: 24, notes, chords }
 }
 
 export function parseMidi(bytes, fileName) {
@@ -101,13 +121,36 @@ export function parseMidi(bytes, fileName) {
       .slice(0, 6)
       .map((p) => p.midi)
       .sort((a, b) => a - b)
+    // Retain octave doublings for the voice view without duplicating pitch classes in analysis.
+    const doubled = [
+      ...new Set(
+        active
+          .filter(
+            (n) =>
+              Math.min(stop, n.ticks + n.durationTicks) - Math.max(tick, n.ticks) >=
+                (stop - tick) * 0.5 &&
+              pitches.some((p) => p % 12 === n.midi % 12) &&
+              !pitches.includes(n.midi),
+          )
+          .map((n) => n.midi),
+      ),
+    ]
+    pitches.push(...doubled.slice(0, 8 - pitches.length))
+    pitches.sort((a, b) => a - b)
     const prev = chords.at(-1)
     const end = header.ticksToSeconds(stop)
     if (prev && prev.notes.join() === pitches.join()) prev.end = end
     else chords.push(chord(pitches, header.ticksToSeconds(tick), end))
   }
   const bpm = Math.round(header.tempos[0]?.bpm || 120)
-  return { name: fileName.replace(/\.midi?$/i, ''), duration, notes, chords, bpm }
+  return {
+    signatures: header.keySignatures.map((s) => ({ ...s, time: header.ticksToSeconds(s.ticks) })),
+    name: fileName.replace(/\.midi?$/i, ''),
+    duration,
+    notes,
+    chords,
+    bpm,
+  }
 }
 
 export function locate(chords, seconds) {

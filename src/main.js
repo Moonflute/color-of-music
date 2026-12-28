@@ -1,6 +1,8 @@
 import '@fontsource-variable/manrope'
 import './style.css'
 import { study, parseMidi, pitch, color, locate } from './music.js'
+import { estimateKey, keyAt, keyName, inspect, analyze, roles, transform } from './harmony.js'
+import { guides, reading } from './reading.js'
 import { Player } from './audio.js'
 import { createScene } from './scene.js'
 
@@ -15,7 +17,8 @@ const describe = (id, label) => {
   $(id).title = label
   $(id).setAttribute('aria-label', label)
 }
-let view = 'stars',
+let data,
+  view = 'mesh',
   current = -1,
   dirty = true,
   wasPlaying = false
@@ -28,10 +31,19 @@ function message(s) {
 }
 function load(song) {
   player.pause()
-  const low = song.notes.reduce((a, b) => Math.min(a, b.midi), 127)
-  const high = song.notes.reduce((a, b) => Math.max(a, b.midi), 0)
-  song.middle = (low + high) / 2
-  song.spread = Math.max(8, (high - low) * 0.45)
+  const automatic = song.key == null
+  song.key ??= estimateKey(song.notes)
+  $('key').replaceChildren(new Option(automatic ? '자동' : '기본', 'auto'))
+  for (const minor of [false, true]) {
+    const group = document.createElement('optgroup')
+    group.label = minor ? '단조' : '장조'
+    for (let i = 0; i < 12; i++) {
+      const k = minor ? 12 + i : i
+      group.append(new Option(keyName(k), String(k)))
+    }
+    $('key').append(group)
+  }
+  options.op = ''
   player.song = song
   player.seek(0)
   $('name').textContent = song.name
@@ -84,19 +96,39 @@ $('full').onclick = () =>
   document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 document.onfullscreenchange = () =>
   describe('full', document.fullscreenElement ? '전체 화면 종료' : '전체 화면')
+const relationButtons = [...document.querySelectorAll('[data-op]')]
+for (const button of relationButtons)
+  button.onclick = () => {
+    options.op = button.dataset.op
+    updateReading()
+    dirty = true
+  }
+$('key').onchange = () => {
+  current = -1
+  dirty = true
+}
 const views = [...document.querySelectorAll('nav button[data-view]')]
 function selectView() {
-  const target = views.find(button => button.dataset.view === location.hash.slice(1)) || views[0]
+  const target = views.find((button) => button.dataset.view === location.hash.slice(1)) || views[0]
   view = target.dataset.view
+  options.op = ''
+  current = -1
+  document.body.dataset.view = view
+  if (location.hash && location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view)
+  $('helpTitle').textContent = guides[view][0]
+  $('explain').textContent = guides[view][1]
   for (const button of views) button.setAttribute('aria-pressed', button === target)
   dirty = true
 }
-for (const button of views) button.onclick = () => { location.hash = button.dataset.view }
+for (const button of views)
+  button.onclick = () => {
+    location.hash = button.dataset.view
+  }
 window.addEventListener('hashchange', selectView)
 selectView()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('오프라인 저장 실패', error))
+  navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('오프라인 저장 실패', error))
 }
 
 function go(time) {
@@ -115,6 +147,8 @@ async function toggle() {
 $('play').onclick = toggle
 $('loop').onclick = () => {
   player.loop = !player.loop
+  current = -1
+  dirty = true
   $('loop').setAttribute('aria-pressed', player.loop)
 }
 function skip(delta) {
@@ -145,7 +179,7 @@ setVolume(volume)
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
 $('mute').onclick = () => setVolume(player.volume ? 0 : volume)
 window.onkeydown = (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input,button:focus-visible')) return
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('select,input,button:focus-visible')) return
   if (e.code === 'Space') {
     e.preventDefault()
     toggle()
@@ -154,10 +188,37 @@ window.onkeydown = (e) => {
   if (e.code === 'ArrowRight') skip(1)
 }
 
+function updateReading() {
+  const [title, detail] = reading(view, data, options.op)
+  $('summary').textContent = title
+  $('detail').textContent = detail
+  document
+    .querySelector('canvas')
+    .setAttribute('aria-label', guides[view][0] + ' · ' + title + ' · ' + detail)
+  $('relations').hidden = view !== 'plr' || !data.from
+  if (!$('relations').hidden)
+    for (const btn of relationButtons) {
+      const op = btn.dataset.op
+      btn.setAttribute('aria-pressed', op === options.op)
+      if (op) btn.textContent = op + ' · ' + transform(data.from, op).to.label
+    }
+}
 function updateChord(index) {
   const { chords } = player.song
-  const { tones, label } = chords[index]
+  const { tones, label, start } = chords[index]
+  const auto = keyAt(player.song, start)
+  if (current >= 0 && current !== index) options.op = ''
+  const key = $('key').value === 'auto' ? auto : Number($('key').value)
+  const source = player.song.signatures?.some((s) => s.time <= start)
+    ? '조표'
+    : player.song.signatures
+      ? '추정'
+      : '기본'
+  $('key').options[0].textContent = keyName(auto) + ' · ' + source
+  data = inspect(player.song, index, key, player.loop)
+  updateReading()
   $('chord').textContent = label
+  $('chord').classList.toggle('long', label.length >= 7)
   const order = [...tones].sort((a, b) => ((a - tones[0] + 12) % 12) - ((b - tones[0] + 12) % 12))
   $('tones').replaceChildren(
     ...order.map((n) => {
@@ -173,6 +234,17 @@ function updateChord(index) {
     ...chords.slice(first, first + count).map((ch, i) => {
       const button = document.createElement('button')
       button.textContent = ch.label
+      if (view === 'function') {
+        const role = analyze(
+          ch,
+          $('key').value === 'auto' ? keyAt(player.song, ch.start) : key,
+          chords[first + i + 1],
+        )
+        const roman = document.createElement('span')
+        roman.textContent = role.roman
+        button.style.setProperty('--role', roles[role.role].color)
+        button.append(roman)
+      }
       button.title = stamp(ch.start) + ' · ' + ch.label
       button.setAttribute('aria-current', first + i === index)
       button.onclick = () => go(ch.start)
@@ -198,7 +270,7 @@ function frame() {
     $('elapsed').textContent = stamp(time)
     fill($('position'))
     options.playing = player.playing
-    draw(view, song, time, index, options)
+    draw(view, data, time, options)
     dirty = false
   }
   requestAnimationFrame(frame)

@@ -1,389 +1,435 @@
-import { pitch, color, locate } from './music.js'
+import { pitch, color } from './music.js'
+import { pc, directions, transform, roles, degrees, note, keyName } from './harmony.js'
 
-const tau = Math.PI * 2
-const { sin, cos } = Math
-const lerp = (a, b, t) => a + (b - a) * t
-const clamp = (x) => Math.max(0, Math.min(1, x))
-const ease = (t) => t * t * (3 - 2 * t)
-const mod = (n) => ((n % 12) + 12) % 12
-let seed = 731
-function random() {
-  seed = Math.imul(48271, seed) >>> 0
-  return seed / 4294967296
-}
-const stars = Array.from({ length: 1700 }, () => [random(), random(), random(), random()])
-// Fixed anchors let shared tones stay in place during a chord change.
-const anchors = [
-  [-0.91, 0.09],
-  [-0.68, -0.61],
-  [0.69, -0.81],
-  [-0.38, 0.71],
-  [-0.12, -0.85],
-  [-0.69, 0.45],
-  [0.51, 0.57],
-  [0.84, -0.18],
-  [-0.99, -0.32],
-  [0.29, 0.83],
-  [0.32, -0.61],
-  [0.03, 0.9],
-]
+const turn = Math.PI * 2
+const height = Math.sqrt(0.75)
+const mix = (a, b, t) => a + (b - a) * t
+const clamp = (n) => Math.max(0, Math.min(1, n))
+const ink = '#edf0ff'
+const muted = '#969dbd'
+const dark = '#0d1021'
+const operations = Object.keys(directions)
 
 export function createScene(canvas) {
   const ctx = canvas.getContext('2d')
-  let w, h, x0, y0, r, small, light, labels, phase, background
-  function resize() {
+  let w, h, cx, cy, area, small, scale, options, phase
+  function size() {
     const ratio = Math.min(devicePixelRatio, 2)
+    if (w === canvas.clientWidth && h === canvas.clientHeight && ratio === scale) return
     w = canvas.clientWidth
     h = canvas.clientHeight
-    canvas.width = Math.round(w * ratio)
-    canvas.height = Math.round(h * ratio)
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-    small = w < 700
-    x0 = w / 2
-    y0 = h * (small ? 0.58 : 0.52)
-    r = Math.min(w * (small ? 0.39 : 0.25), h * (small ? 0.31 : 0.36))
-    background = document.createElement('canvas')
-    background.width = canvas.width
-    background.height = canvas.height
-    const bg = background.getContext('2d')
-    bg.scale(ratio, ratio)
-    const haze = bg.createRadialGradient(x0, y0, 0, x0, y0, 0.66 * w)
-    haze.addColorStop(0, '#14162f')
-    haze.addColorStop(0.55, '#0a0c1b')
-    haze.addColorStop(1, '#070811')
-    bg.fillStyle = haze
-    bg.fillRect(0, 0, w, h)
-    for (const [a, b, z, q] of stars) {
-      bg.fillStyle = 'rgba(185,203,255,' + (0.1 + z ** 4 * 0.64) + ')'
-      bg.beginPath()
-      bg.arc(w * a, h * b, 0.23 + 0.87 * q ** 4, 0, tau)
-      bg.fill()
-    }
+    scale = ratio
+    canvas.width = Math.round(w * scale)
+    canvas.height = Math.round(h * scale)
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    small = w < 770
+    cx = w / 2
   }
 
-  function disk(x, y, n, c) {
-    ctx.fillStyle = c
+  function path(points, fill, stroke, width = 1, closed = true) {
     ctx.beginPath()
-    ctx.arc(x, y, n, 0, tau)
-    ctx.fill()
-  }
-
-  function glow(x, y, n, c, strength) {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, n)
-    g.addColorStop(0, c)
-    g.addColorStop(0.3, c + '80')
-    g.addColorStop(1, c + '00')
-    ctx.save()
-    ctx.globalAlpha *= strength * light
-    disk(x, y, n, g)
-    ctx.restore()
-  }
-
-  function ring(x, y, rx, ry, rotation, c, lineWidth = 1) {
-    ctx.beginPath()
-    ctx.ellipse(x, y, rx, ry, rotation, 0, tau)
-    ctx.strokeStyle = c
-    ctx.lineWidth = lineWidth
-    ctx.stroke()
-  }
-
-  function line(x, y, a, b, c, thickness = 1) {
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(a, b)
-    ctx.strokeStyle = c
-    ctx.lineWidth = thickness
-    ctx.stroke()
-  }
-
-  function text(s, x, y, c, size = 14, weight = 600) {
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = weight + ' ' + size + 'px "Manrope Variable",sans-serif'
-    ctx.fillStyle = c
-    ctx.fillText(s, x, y)
-  }
-
-  function orb(x, y, n, scale = 1, inside = false) {
-    const c = color(n)
-    const radius = (small ? 8 : 11) * scale
-    if (inside) {
-      glow(x, y, 45, c, 0.5)
-      disk(x, y, small ? 9 : 12, c)
-      if (labels) text(pitch(n), x, y, '#0a0b19', small ? 10 : 13, 800)
-      return
+    for (const [x, y] of points) ctx.lineTo(x, y)
+    if (closed) ctx.closePath()
+    if (fill) {
+      ctx.fillStyle = fill
+      ctx.fill()
     }
-    glow(x, y, radius * 9, c, 0.32)
-    glow(x, y, radius * 3, c, 0.62)
-    ring(x, y, radius * 1.72, radius * 1.72, 0, c + '77', 0.85)
-    disk(x, y, radius, c)
-    disk(x, y, radius * 0.72, '#ffffffbb')
-    disk(x - radius * 0.14, y - radius * 0.16, radius * 0.44, '#fff')
-    if (labels) {
-      ctx.shadowColor = '#000'
-      ctx.shadowBlur = 6
-      text(pitch(n), x, y + (y > y0 ? 1 : -1) * (radius * 1.75 + 15), '#fff', small ? 14 : 17, 700)
-      ctx.shadowBlur = 0
-    }
-  }
-
-  function anchor(n) {
-    const [a, b] = anchors[n]
-    return [
-      x0 + r * ((small ? 1.05 : 1.31) * a + 0.04 * sin(phase * 0.35 + n)),
-      y0 + r * (b + 0.043 * cos(phase * 0.46 + n)),
-    ]
-  }
-
-  // A bundle of filaments converges at the location of its pitch class.
-  function filament(x, y, n) {
-    const c = color(n)
-    const s = sin(n * 7.38 + phase * 0.24)
-    const tilt = n % 2 ? -1 : 1
-    const waves = (u, k) => {
-      const v = (u - x) / w
-      const theta = v * 9 + phase * 0.27 + n * 2
-      const envelope = Math.min(1, Math.abs(v * 3.25))
-      return (
-        y +
-        (y0 - y) * envelope * 0.92 +
-        r *
-          ((sin(theta) + s * 0.32) * envelope * 0.59 +
-            tilt * sin(v * 6) * 0.26 +
-            k * (0.1 + envelope * 0.28) * sin(v * 10) * cos(theta * 0.45 + k * 1.4))
-      )
-    }
-    const path = (k, width, opacity) => {
-      ctx.globalAlpha = opacity
-      ctx.beginPath()
-      for (let i = 0; i <= 140; i++) {
-        const u = (w * i) / 140
-        ctx.lineTo(u, waves(u, k))
-      }
-      ctx.strokeStyle = c
+    if (stroke) {
+      ctx.strokeStyle = stroke
       ctx.lineWidth = width
       ctx.stroke()
     }
-    ctx.save()
-    for (let j = -4; j <= 4; j++) path(j / 5, r * 0.17, 0.012 * light)
-    for (let j = -22; j <= 22; j++)
-      path(j / 22, j === 0 ? 1.55 : 0.6, j === 0 ? 0.76 : 0.13 + 0.12 * cos(j * 2))
-    for (let i = 0; i < 410; i++) {
-      const [a, b, z, q] = stars[i + n * 91]
-      const u = w * ((a + phase * (0.007 + q * 0.01)) % 1)
-      const v = waves(u, 2 * b - 1) + (z - 0.5) * r * (0.09 + q ** 5 * 0.68)
-      ctx.globalAlpha = 0.26 + q * 0.6
-      disk(u, v, 0.3 + q ** 7 * 1.35, b > 0.78 ? '#fff' : c)
+  }
+  function line(a, b, c, width = 1) {
+    path([a, b], null, c, width, false)
+  }
+  function dot([x, y], r, c, stroke, width = 1) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, turn)
+    if (c) {
+      ctx.fillStyle = c
+      ctx.fill()
     }
+    if (stroke) {
+      ctx.strokeStyle = stroke
+      ctx.lineWidth = width
+      ctx.stroke()
+    }
+  }
+  function glow([x, y], r, c, intensity = 0.25) {
+    if (!options.glow) return
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, c)
+    g.addColorStop(1, c + '00')
+    ctx.save()
+    ctx.globalAlpha *= intensity * options.glow
+    dot([x, y], r, g)
+    ctx.restore()
+  }
+  function text(s, [x, y], c = ink, px = 14, weight = 650) {
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = weight + ' ' + px + 'px "Manrope Variable","Noto Sans CJK KR",sans-serif'
+    ctx.fillStyle = c
+    ctx.fillText(s, x, y)
+  }
+  function blend([x, y], [u, v], a, b) {
+    const g = ctx.createLinearGradient(x, y, u, v)
+    g.addColorStop(0, a)
+    g.addColorStop(1, b)
+    return g
+  }
+  function center(points) {
+    return [0, 1].map((i) => points.reduce((sum, p) => sum + p[i], 0) / points.length)
+  }
+  function vertex(p, n, r, active, shared = false) {
+    const c = color(n)
+    if (active) {
+      glow(p, r * 3.6, c, 0.35)
+      if (shared) dot(p, r + 4, null, c + 'ba', 1.2)
+      dot(p, r, c, '#ffffff56')
+    } else dot(p, r * 0.87, '#111528', '#35405b')
+    if (options.labels)
+      text(pitch(n), p, active ? dark : muted, Math.max(10, Math.min(18, r * 0.79)), active ? 820 : 520)
+  }
+
+  function mesh({ ch, next, shared, key, previous }) {
+    const fade = options.playing ? clamp((phase * (ch.end - ch.start)) / 0.6) : 1
+    const step = small
+      ? Math.min(w / 5.15, Math.max(56, area * 0.31))
+      : Math.min(w / 7.3, Math.max(85, area * 0.315))
+    const dy = step * height
+    const rx = Math.ceil(w / step / 2) + 1,
+      ry = Math.ceil(h / dy / 2) + 2
+    const pts = []
+    const has = (chord, ps) => ps.every((p) => chord?.tones.includes(p[2]))
+    const point = (i, j) => [
+      cx + (i + j * 0.5 - 0.5) * step,
+      cy + (j + 0.49) * dy,
+      pc(key + 7 * i + 3 * j),
+    ]
+    for (let j = -ry; j <= ry; j++) {
+      for (let col = -rx; col <= rx; col++) {
+        const i = col - Math.floor(j / 2)
+        const a = point(i, j),
+          b = point(i + 1, j),
+          up = point(i + 1, j - 1),
+          down = point(i, j + 1)
+        pts.push(a)
+        for (const tip of [up, down]) {
+          const face = [a, b, tip]
+          if (has(ch, face)) {
+            path(face, blend(a, b, color(a[2]) + '60', color(b[2]) + '57'))
+            path(face, blend(tip, a, color(tip[2]) + '64', color(tip[2]) + '00'))
+            const mid = center(face)
+            ctx.save()
+            ctx.shadowColor = '#040514'
+            ctx.shadowBlur = 6
+            text(pitch(a[2]) + (tip === down ? 'm' : ''), mid, ink, Math.min(19, step * 0.15), 740)
+            ctx.restore()
+          } else if (fade < 1 && has(previous, face)) {
+            ctx.save()
+            ctx.globalAlpha = 1 - fade
+            path(face, blend(a, b, color(a[2]) + '52', color(b[2]) + '43'))
+            ctx.restore()
+          } else if (has(next, face)) path(face, '#a6aff815')
+        }
+      }
+    }
+    for (const a of pts) {
+      const [x, y, n] = a
+      for (const b of [
+        [x + step, y, pc(n + 7)],
+        [x + step / 2, y + dy, pc(n + 3)],
+        [x - step / 2, y + dy, pc(n - 4)],
+      ]) {
+        const active = has(ch, [a, b]),
+          future = has(next, [a, b])
+        const c = blend(a, b, color(n), color(b[2]))
+        if (active) {
+          line(a, b, c, small ? 2 : 2.6)
+          if (future) line(a, b, '#ffffff99', 0.9)
+        } else if (future) {
+          ctx.lineDashOffset = options.playing ? -phase * 18 : 0
+          ctx.setLineDash([4, 5])
+          line(a, b, '#c4c5f092', 1.6)
+          ctx.setLineDash([])
+        } else line(a, b, '#96a6ea2f')
+      }
+    }
+    const radius = Math.min(step * 0.202, 23)
+    for (const p of pts) {
+      const n = p[2]
+      const active = ch.tones.includes(n)
+      vertex(p, n, radius, active, shared.includes(n))
+      if (active && fade < 1 && !previous?.tones.includes(n)) {
+        ctx.save()
+        ctx.globalAlpha = 1 - fade
+        dot(p, radius * (1.1 + fade * 0.9), null, color(n), 1.6)
+        ctx.restore()
+      }
+      if (!active && next?.tones.includes(n)) {
+        ctx.setLineDash([3, 4])
+        dot(p, radius + 2, null, color(n) + 'ce')
+        ctx.setLineDash([])
+      }
+    }
+    // The outer repetitions are dimmer so the central triangles are easy to follow.
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(w / 2, Math.max(100, area * 0.72))
+    const shade = ctx.createRadialGradient(0, 0, 0.28, 0, 0, 1.13)
+    shade.addColorStop(0, '#08091200')
+    shade.addColorStop(0.62, '#08091251')
+    shade.addColorStop(1, '#080912ed')
+    ctx.fillStyle = shade
+    ctx.fillRect(-2, -5, 4, 10)
     ctx.restore()
   }
 
-  function constellation(ch, prev, progress) {
-    const nodes = ch.tones
-      .map((n) => {
-        let [x, y] = anchor(n)
-        if (prev && !prev.tones.includes(n) && progress < 1) {
-          const lost = prev.tones.filter((p) => !ch.tones.includes(p))
-          if (lost.length) {
-            const dist = (p) => Math.min(mod(n - p), mod(p - n))
-            const [px, py] = anchor(lost.sort((a, b) => dist(a) - dist(b))[0])
-            x = lerp(px, x, progress)
-            y = lerp(py, y, progress)
-          }
+  function plr(data) {
+    const { from, path: steps } = data
+    if (!from) return mesh(data)
+    const active = options.op || steps?.[0]?.op
+    const minor = from.quality === 'minor'
+    const side = Math.min(w * (small ? 0.389 : 0.27), area * 0.475, 286, small ? Infinity : cx - 185)
+    const dir = minor ? -1 : 1
+    const at = (x, y) => [cx + side * x, cy + dir * y * side * height]
+    const points = [at(-0.5, 0), at(0, -1), at(0.5, 0)]
+    const radius = Math.min(24, side * 0.113)
+    const hub = center(points)
+    const sz = Math.max(11, Math.min(21, side * 0.125))
+    const outer = []
+    glow(hub, side * 1.4, '#7468ee', 0.1)
+    path(points, blend(points[0], points[2], color(from.tones[0]) + '65', color(from.tones[2]) + '62'))
+    path(points, blend(points[1], points[0], color(from.tones[1]) + '65', '#ffffff00'))
+    for (const op of operations) {
+      const { out, into, to } = transform(from, op)
+      const opposite = points[from.tones.indexOf(out)]
+      const edge = points.filter((p) => p !== opposite)
+      const hinge = center(edge)
+      const end = [2 * hinge[0] - opposite[0], 2 * hinge[1] - opposite[1]]
+      const focus = op === active
+      const c = color(into)
+      const face = [...edge, end]
+      outer.push({ end, into, focus })
+      path(
+        face,
+        blend(end, hinge, c + (focus ? '70' : '28'), focus ? '#9eb4ff33' : '#7783ff0c'),
+        focus ? c : '#68719896',
+        focus ? 2.1 : 1.2,
+      )
+      const [x, y] = center(face)
+      text(to.label, [x, y + sz * 0.34], focus ? '#ffffff' : '#c5c9e1', sz, 720)
+      text(op, [x, y - sz * 0.83], focus ? c : '#9da4c5', sz * 0.72, 820)
+      if (focus) {
+        // The two common tones stay fixed as the third vertex folds across their edge.
+        line(edge[0], edge[1], '#ffffff3a', 9)
+        if (options.playing) {
+          const t = (1 - Math.cos(Math.PI * clamp((phase - 0.4) / 0.55))) / 2
+          const cursor = opposite.map((v, i) => mix(v, end[i], t))
+          path([...edge, cursor], c + '25', c + '85', 1.6)
+          glow(cursor, 14, c, 0.5)
         }
-        return { x, y, n, angle: Math.atan2(y - y0, x - x0) }
-      })
-      .sort((a, b) => a.angle - b.angle)
-    ctx.globalCompositeOperation = 'lighter'
-    for (const { x, y, n } of nodes) {
-      glow(x, y, r * 1.18, color(n), 0.15)
-      filament(x, y, n)
+      }
     }
-    ctx.globalCompositeOperation = 'source-over'
-    ring(x0, y0, 1.24 * r, 1.24 * r, 0, '#d4d8ff1c')
-    ctx.setLineDash([1, 6])
-    ring(x0, y0, 1.31 * r, 1.31 * r, 0, '#d4d8ff60')
-    ctx.setLineDash([])
     for (let i = 0; i < 3; i++) {
-      const a = -0.3 + i * 0.62 + phase * 0.015
-      const rx = r * (1.75 - i * 0.17),
-        ry = r * (0.47 + i * 0.16)
-      ring(x0, y0, rx, ry, a, '#caddff36', 0.8)
-      for (let j = 0; j < 4; j++) {
-        const t = phase * 0.18 * (1 + i * 0.3) + j * 1.8 + i
-        const x = x0 + rx * cos(t) * cos(a) - ry * sin(t) * sin(a)
-        const y = y0 + rx * cos(t) * sin(a) + ry * sin(t) * cos(a)
-        disk(x, y, 1.7, '#e8ecffbd')
-        glow(x, y, 8, '#cbd7ff', 0.5)
-      }
+      const j = (i + 1) % 3
+      line(
+        points[i],
+        points[j],
+        blend(points[i], points[j], color(from.tones[i]), color(from.tones[j])),
+        2.5,
+      )
     }
-    if (nodes.length > 2) {
+    text(from.label, hub, ink, sz * 1.22, 800)
+    for (const { end, into, focus } of outer) {
+      vertex(end, into, radius, focus)
+      if (!focus) dot(end, radius, null, color(into) + '80')
+    }
+    from.tones.forEach((n, i) =>
+      vertex(points[i], n, radius, true, active && transform(from, active).shared.includes(n)),
+    )
+  }
+
+  function functional({ ch, key, currentRole: current, nextRole: next, next: to }) {
+    const r = Math.min(area * 0.345, small ? (cx - 58) / 1.25 : w * 0.235, 200)
+    const size = Math.min(25, r * 0.187)
+    const major = key < 12
+    const slots = degrees(key)
+    const order = [0, 2, 5, 3, 1, 6, 4]
+    const theta = (i) => -Math.PI / 2 + (i * turn) / 7
+    const at = (i, dist = r) => [cx + dist * Math.cos(theta(i)), cy + dist * Math.sin(theta(i))]
+    const centerPoint = [cx, cy]
+    glow(centerPoint, r * 1.64, roles[current.role].color, 0.14)
+    for (const [role, start, stop] of [
+      ['T', -0.5, major ? 2.5 : 1.5],
+      ['S', major ? 2.5 : 1.5, 4.5],
+      ['D', 4.5, 6.5],
+    ]) {
+      const c = roles[role].color
       ctx.beginPath()
-      for (const p of nodes) ctx.lineTo(p.x, p.y)
-      ctx.fillStyle = '#acc4ff0b'
-      ctx.fill()
+      ctx.arc(cx, cy, r, theta(start) + 0.04, theta(stop) - 0.04)
+      ctx.strokeStyle = c + (current.role === role ? '36' : '16')
+      ctx.lineWidth = size * 2.7
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(cx, cy, r + size * 1.35, theta(start) + 0.04, theta(stop) - 0.04)
+      ctx.strokeStyle = c + 'a8'
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+      const angle = (start + stop) / 2
+      const outside = at(angle, r + size * 1.35 + (role === 'D' ? 28 : role === 'T' ? 20 : 13))
+      text(roles[role].label, outside, c, Math.max(10, size * 0.59), 670)
     }
-    for (let i = 0; i < nodes.length; i++) {
-      const p = nodes[i]
-      for (let j = i + 1; j < nodes.length; j++) {
-        const q = nodes[j]
-        const edge = j === i + 1 || j - i === nodes.length - 1
-        const g = ctx.createLinearGradient(p.x, p.y, q.x, q.y)
-        g.addColorStop(0, color(p.n))
-        g.addColorStop(1, color(q.n))
+    dot(centerPoint, r * 0.617, '#10132b', roles[current.role].color + '61')
+    text(keyName(key), [cx, cy - r * 0.28], muted, Math.max(11, size * 0.65))
+    text(
+      current.roman,
+      [cx, cy],
+      roles[current.role].color,
+      Math.min(r * 0.326, (r * 1.57) / (current.roman.length || 1)),
+      760,
+    )
+    text(
+      current.i < 0 ? current.reason : roles[current.role].label,
+      [cx, cy + r * 0.28],
+      ink,
+      Math.max(10, size * 0.64),
+    )
+    if (current.i !== -1 && next.i !== -1 && current.i !== next.i) {
+      const i = order.indexOf(current.i),
+        j = order.indexOf(next.i)
+      const d = ((j - i + 10) % 7) - 3
+      const arc = (t) => at(i + d * t, r * 0.7)
+      const c = roles[next.role].color
+      path(
+        Array.from({ length: 56 }, (_, k) => arc(k / 55)),
+        null,
+        c + 'b8',
+        2,
+        false,
+      )
+      const end = arc(1)
+      const a = theta(j) + (Math.sign(d) * Math.PI) / 2
+      const corner = (sign) => [
+        end[0] - 9 * Math.cos(a + sign * 0.52),
+        end[1] - 9 * Math.sin(a + sign * 0.52),
+      ]
+      path([end, corner(-1), corner(1)], c)
+      const p = arc(options.playing ? phase : 0.5)
+      glow(p, 12, c, 0.65)
+      dot(p, 3, ink)
+    }
+    order.forEach((id, i) => {
+      const degree = slots[id]
+      const p = at(i),
+        active = current.i === id,
+        future = next.i === id
+      const c = roles[degree.role].color
+      if (active) glow(p, size * 2.5, c, 0.45)
+      if (future) {
+        ctx.setLineDash([3, 3])
+        dot(p, size * 1.2, null, c, 1.5)
+        ctx.setLineDash([])
+      }
+      dot(p, size, active ? c : '#11162b', c, active ? 2 : 1)
+      const name = active ? ch.label : future ? to.label : degree.label
+      text(name, p, active ? dark : ink, Math.min(size * 0.72, (size * 2.7) / name.length), 770)
+    })
+  }
+
+  function voice({ ch, next, rows }) {
+    const half = Math.min(small ? w * 0.35 : cx - 212, area * 0.74, 415)
+    const top = cy - area * 0.45
+    const low = cy + area * 0.395
+    const n = rows.length
+    const gap = (low - top) / (Math.max(3, n) + 0.25)
+    const radius = Math.min(small ? 19 : 24, gap * 0.34)
+    const x1 = cx - half,
+      x2 = cx + half
+    for (const [x, title] of [
+      [x1, ch.label],
+      [x2, next?.label || '끝'],
+    ])
+      text(title, [x, top], ink, small ? 16 : 21, 730)
+    text('→', [cx, top], '#818ab1', 20)
+    const notes = rows.flatMap(({ a, b }) => [a, b]).filter((v) => v != null)
+    const high = Math.max(...notes),
+      range = Math.max(1, high - Math.min(...notes))
+    const y = (m, i) => {
+      const normalized = (high - m) / range
+      const baseline = top + (low - top) * 0.55
+      return (
+        baseline + (i - (n - 1) / 2) * gap * 0.63 + (normalized - 0.5) * gap * Math.max(1, n - 1) * 0.37
+      )
+    }
+    rows.forEach(({ a, b, delta }, i) => {
+      const from = [x1, y(a ?? b, i)],
+        to = [x2, y(b ?? a, i)]
+      const c = color(a ?? b),
+        d = color(b ?? a)
+      const curve = (t) => [mix(x1, x2, t), mix(from[1], to[1], t * t * (3 - 2 * t))]
+      const points = Array.from({ length: 61 }, (_, k) => curve(k / 60))
+      const stroke = blend(from, to, c, d)
+      if (delta === null) ctx.setLineDash([4, 6])
+      path(points, null, stroke, delta === 0 ? 1.4 : 2.2, false)
+      ctx.setLineDash([])
+      if (delta !== null) {
         ctx.save()
-        ctx.globalAlpha = edge ? 0.9 : 0.44
-        if (!edge) ctx.setLineDash([3, 5])
-        line(p.x, p.y, q.x, q.y, g, edge ? 1.45 : 1)
+        ctx.globalAlpha = 0.09
+        path(points, null, stroke, 9, false)
         ctx.restore()
+        const t = options.playing ? phase : 0.76
+        const pos = curve(t)
+        glow(pos, 16, d, 0.7)
+        dot(pos, 3, ink)
       }
-      orb(p.x, p.y, p.n)
-    }
-  }
-
-  function mesh(ch, prev, progress) {
-    const step = Math.min(r * 0.55, w / 7.2)
-    const rowHeight = step * Math.sqrt(0.75)
-    const rows = Math.ceil(h / rowHeight / 2) + 2
-    const cols = Math.ceil(w / step / 2) + 1
-    const points = []
-    for (let j = -rows; j <= rows; j++) {
-      for (let i = -cols; i <= cols; i++) {
-        const x = x0 + step * (i + (j % 2) / 2 - 0.18)
-        const y = y0 + rowHeight * (j + 0.44)
-        const n = mod(7 * (i - Math.trunc(j / 2)) + 3 * j)
-        const t = ch.tones.includes(n) ? 1 : prev?.tones.includes(n) ? 0.22 * (1 - progress) : 0
-        points.push({ x, y, n, t })
-      }
-    }
-    for (const p of points) {
-      for (const [dx, dy, dn] of [
-        [step, 0, 7],
-        [step / 2, rowHeight, 3],
-        [-step / 2, rowHeight, -4],
+      for (const [p, m] of [
+        [from, a],
+        [to, b],
       ]) {
-        const x = p.x + dx,
-          y = p.y + dy,
-          m = mod(p.n + dn)
-        if (p.t && ch.tones.includes(m)) {
-          const g = ctx.createLinearGradient(p.x, p.y, x, y)
-          g.addColorStop(0, color(p.n))
-          g.addColorStop(1, color(m))
-          ctx.globalAlpha = p.t
-          line(p.x, p.y, x, y, g, 2)
-          ctx.globalAlpha = 1
-        } else line(p.x, p.y, x, y, '#aabafc26')
+        if (m == null) continue
+        glow(p, radius * 2.4, color(m), 0.25)
+        dot(p, radius, color(m))
+        if (options.labels)
+          text(note(m), p, dark, Math.min(radius * 0.72, (radius * 2.78) / note(m).length), 800)
       }
-    }
-    for (const { x, y, n, t } of points) {
-      disk(x, y, small ? 12 : 17, '#121528')
-      ring(x, y, small ? 12 : 17, small ? 12 : 17, 0, '#30364b')
-      if (t) {
-        ctx.globalAlpha = t
-        glow(x, y, step * 0.76, color(n), 0.28)
-        disk(x, y, small ? 13 : 18, color(n))
-        ctx.globalAlpha = 1
-      }
-      if (labels) text(pitch(n), x, y, t ? '#0a0b19' : '#888da7', small ? 11 : 14, 700)
-    }
-    const fade = ctx.createRadialGradient(x0, y0, r * 0.54, x0, y0, w * 0.65)
-    fade.addColorStop(0, '#07081100')
-    fade.addColorStop(1, '#070811fa')
-    ctx.fillStyle = fade
-    ctx.fillRect(0, 0, w, h)
+      const badge =
+        delta == null
+          ? a == null
+            ? '진입'
+            : '이탈'
+          : delta === 0
+            ? '유지'
+            : (delta > 0 ? '↑ ' : '↓ ') + Math.abs(delta) + ' 반음'
+      const mid = curve(0.5)
+      const width = small ? 70 : 88
+      const bh = Math.min(28, gap * 0.66)
+      ctx.beginPath()
+      ctx.roundRect(cx - width / 2, mid[1] - bh / 2, width, bh, 10)
+      ctx.fillStyle = '#181c34'
+      ctx.fill()
+      ctx.strokeStyle = delta === 0 ? '#465075' : d + '88'
+      ctx.lineWidth = 1
+      ctx.stroke()
+      text(badge, mid, delta === 0 ? muted : ink, Math.min(small ? 12 : 14, bh * 0.55))
+    })
   }
 
-  // Match held notes first. With equal voice counts, keep bass and treble in order.
-  function pairs(a, b) {
-    if (a.length === b.length) return new Map(a.map((n, i) => [n, b[i]]))
-    const pool = [...b]
-    const map = new Map()
-    for (const n of a) {
-      const m = pool.find((t) => t === n)
-      if (m != null) {
-        map.set(n, m)
-        pool.splice(pool.indexOf(m), 1)
-      }
-    }
-    for (const n of a) {
-      if (map.has(n) || !pool.length) continue
-      pool.sort((x, y) => Math.abs(n - x) - Math.abs(n - y))
-      map.set(n, pool.shift())
-    }
-    return map
-  }
+  const render = { mesh, plr, function: functional, voices: voice }
+  return function draw(view, data, time, settings) {
+    options = settings
+    size()
 
-  function flow(song, time, index) {
-    const seq = song.chords
-    const ch = seq[index]
-    const px = w / (small ? 8 : 14),
-      head = w * 0.42
-    const pos = (t) => head + (t - time) * px
-    const y = (n) => y0 + r * 0.94 * Math.tanh((song.middle - n) / song.spread)
-    const start = locate(seq, time - head / px)
-    const stop = Math.min(seq.length - 1, locate(seq, time + (w - head) / px), start + 180)
-    for (let i = start; i <= stop; i++) {
-      const { notes, start: a, end: b, label } = seq[i]
-      const left = pos(a),
-        right = pos(b)
-      const next = seq[i + 1]?.notes || []
-      const links = pairs(notes, next)
-      line(left, y0 - r * 1.15, left, y0 + r * 1.15, '#ffffff20')
-      if (right - left > 50)
-        text(
-          label,
-          (left + right) / 2,
-          y0 + r * 1.085,
-          i === index ? '#f3f4ff' : '#9798ae',
-          small ? 12 : 15,
-        )
-      for (const n of notes) {
-        const m = links.get(n) ?? n
-        const g = ctx.createLinearGradient(left, 0, right, 0)
-        g.addColorStop(0, color(n))
-        g.addColorStop(0.7, color(n))
-        g.addColorStop(1, color(m))
-        const bend = Math.min((right - left) * 0.34, 100)
-        for (let j = -10; j <= 10; j++) {
-          const v = j * r * 0.005
-          ctx.beginPath()
-          ctx.moveTo(left, y(n) + v)
-          ctx.bezierCurveTo(
-            left + bend * 0.7,
-            y(n) + v * 3,
-            right - bend * 1.4,
-            y(n) - v * 2,
-            right - bend,
-            y(n) + v * 0.5,
-          )
-          ctx.bezierCurveTo(right - bend * 0.46, y(n) + v, right - bend * 0.5, y(m) + v, right, y(m) + v)
-          ctx.lineWidth = j === 0 ? 2 : 1
-          ctx.strokeStyle = g
-          ctx.globalAlpha = j === 0 ? 0.95 : 0.35
-          ctx.stroke()
-        }
-        ctx.globalAlpha = 1
-      }
-    }
-    line(head, y0 - 1.17 * r, head, y0 + 0.98 * r, '#ffffff77')
-    const links = pairs(ch.notes, seq[index + 1]?.notes || [])
-    const t = ease(clamp(1 - ((ch.end - time) * px) / Math.min((ch.end - ch.start) * px * 0.34, 100)))
-    for (const n of ch.notes) orb(head, lerp(y(n), y(links.get(n) ?? n), t), n, 0.76, true)
-  }
-
-  return function draw(view, song, time, index, options) {
-    if (w !== canvas.clientWidth || h !== canvas.clientHeight) resize()
-    ctx.drawImage(background, 0, 0, w, h)
-    phase = time
-    light = options.glow
-    labels = options.labels
-    const ch = song.chords[index]
-    const prev = song.chords[index - 1]
-    const progress = !options.playing
-      ? 1
-      : ease(clamp((time - ch.start) / Math.min(0.53, (ch.end - ch.start) * 0.52)))
-    if (view === 'flow') flow(song, time, index)
-    else if (view === 'mesh') mesh(ch, prev, progress)
-    else constellation(ch, prev, progress)
+    ctx.clearRect(0, 0, w, h)
+    const { start, end } = data.ch
+    phase = clamp((time - start) / (end - start))
+    const reserve = view === 'plr' && data.from ? 30 : 0
+    const top = small ? 104 : 12
+    const bottom = small ? 68 : 85
+    area = Math.max(128, h - top - bottom - reserve)
+    cy = top + area / 2
+    render[view](data)
   }
 }

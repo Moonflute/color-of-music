@@ -15,20 +15,20 @@
     <header>
       <div class="brand"><img src="/mark.svg" alt="" />Chroma</div>
       <nav aria-label="시각화 방식">
-        <button data-view="stars" aria-pressed="true" title="공통음과 화음 연결">
-          <svg>
-            <path d="m5 8 9-4 5 10-9 6-5-12" />
-            <circle cx="5" cy="8" r="2" />
-            <circle cx="14" cy="4" r="2" />
-            <circle cx="19" cy="14" r="2" />
-            <circle cx="10" cy="20" r="2" /></svg
-          >별자리
-        </button>
-        <button data-view="flow" aria-pressed="false" title="시간에 따른 성부 이동">
-          <svg><path d="M2 6q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 18q5-4 10 0t10 0" /></svg>흐름
-        </button>
-        <button data-view="mesh" aria-pressed="false" title="완전5도와 장·단3도 격자">
+        <button data-view="mesh" aria-pressed="true" title="톤네츠 · 음정과 공통음">
           <svg><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 0L3 17h18L12 2ZM3 7h18l-9 15Z" /></svg>톤네츠
+        </button>
+        <button data-view="plr" aria-pressed="false" title="신리만 이론 · P, L, R 변환">
+          <svg><path d="m2 12 6-10h12l-6 10H2l6 10 6-10L8 2" /></svg>신리만
+        </button>
+        <button data-view="function" aria-pressed="false" title="기능화성 · 조성에 따른 역할">
+          <svg>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 3v9l-8 4m8-4 8 4" /></svg
+          >기능화성
+        </button>
+        <button data-view="voices" aria-pressed="false" title="성부 진행 · 음높이와 이동">
+          <svg><path d="M2 4h7l6 4h7M2 12h20M2 20h7l6-4h7" /></svg>성부 진행
         </button>
       </nav>
       <div class="right">
@@ -48,13 +48,32 @@
         <h1 id="chord"></h1>
         <div id="tones"></div>
       </section>
-      <button id="settings" popovertarget="options" aria-label="화면 설정" title="화면 설정">
-        <svg>
-          <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
-          <circle cx="8" cy="7" r="2.5" />
-          <circle cx="16" cy="17" r="2.5" />
-        </svg>
-      </button>
+      <div class="tools">
+        <select id="key" aria-label="분석 조성" title="분석 조성"></select>
+        <button id="guide" aria-label="화면 읽는 법" title="화면 읽는 법" popovertarget="help">?</button>
+        <button id="settings" popovertarget="options" aria-label="화면 설정" title="화면 설정">
+          <svg>
+            <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
+            <circle cx="8" cy="7" r="2.5" />
+            <circle cx="16" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </div>
+      <aside id="help" popover>
+        <strong id="helpTitle"></strong>
+        <p id="explain"></p>
+        <small>조성을 바꾸면 원래 소리는 유지되고 분석 기준만 바뀝니다.</small>
+      </aside>
+      <div class="caption">
+        <div id="relations" hidden>
+          <button data-op="" aria-pressed="true">진행</button>
+          <button data-op="P" aria-pressed="false">P</button>
+          <button data-op="L" aria-pressed="false">L</button>
+          <button data-op="R" aria-pressed="false">R</button>
+        </div>
+        <strong id="summary"></strong>
+        <div id="detail"></div>
+      </div>
       <div id="options" popover>
         <label>음 이름 표시<input type="checkbox" id="labels" checked /></label>
         <label>빛의 세기<input type="range" id="glow" min="0" max="1.6" step="0.05" value="1" /></label>
