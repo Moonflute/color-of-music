@@ -231,6 +231,21 @@ h1 {
   color: #d8d8f4;
   font-size: 14px;
 }
+#palette {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 0;
+  font-size: 12px;
+  color: #d8d8f4;
+  text-align: center;
+}
+#palette b {
+  display: block;
+  width: 28px;
+  line-height: 28px;
+  border-radius: 50%;
+  margin-bottom: 3px;
+}
 #help strong {
   color: var(--lavender);
 }

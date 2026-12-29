@@ -1,4 +1,4 @@
-import { pitch, color } from './music.js'
+import { pitch, color, noteInk } from './music.js'
 import { pc, directions, transform, roles, degrees, note, keyName } from './harmony.js'
 
 const turn = Math.PI * 2
@@ -90,7 +90,7 @@ export function createScene(canvas) {
       dot(p, r, c, '#ffffff56')
     } else dot(p, r * 0.87, '#111528', '#35405b')
     if (options.labels)
-      text(pitch(n), p, active ? dark : muted, Math.max(10, Math.min(18, r * 0.79)), active ? 820 : 520)
+      text(pitch(n), p, active ? noteInk(n) : muted, Math.max(10, Math.min(18, r * 0.79)), active ? 820 : 520)
   }
 
   function mesh({ ch, next, shared, key, previous }) {
@@ -393,7 +393,7 @@ export function createScene(canvas) {
         glow(p, radius * 2.4, color(m), 0.25)
         dot(p, radius, color(m))
         if (options.labels)
-          text(note(m), p, dark, Math.min(radius * 0.72, (radius * 2.78) / note(m).length), 800)
+          text(note(m), p, noteInk(m), Math.min(radius * 0.72, (radius * 2.78) / note(m).length), 800)
       }
       const badge =
         delta == null

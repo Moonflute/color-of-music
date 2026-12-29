@@ -1,6 +1,6 @@
 import '@fontsource-variable/manrope'
 import './style.css'
-import { study, parseMidi, pitch, color, locate } from './music.js'
+import { study, parseMidi, pitch, color, noteInk, locate } from './music.js'
 import { estimateKey, keyAt, keyName, inspect, analyze, roles, transform } from './harmony.js'
 import { guides, reading } from './reading.js'
 import { Player } from './audio.js'
@@ -8,6 +8,15 @@ import { createScene } from './scene.js'
 
 const $ = (id) => document.getElementById(id)
 document.querySelectorAll('svg').forEach((el) => el.setAttribute('viewBox', '0 0 24 24'))
+for (const [i, n] of [0, 2, 4, 5, 7, 9, 11].entries()) {
+  const item = document.createElement('span')
+  const key = document.createElement('b')
+  key.style.background = color(n)
+  key.style.color = noteInk(n)
+  key.textContent = pitch(n)
+  item.append(key, '도레미파솔라시'[i])
+  $('palette').append(item)
+}
 const draw = createScene(document.querySelector('canvas'))
 const player = new Player()
 const options = { labels: true, glow: 1 }

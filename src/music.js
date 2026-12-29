@@ -10,21 +10,24 @@ const displayChord = (label) =>
     ?.replace(/M(?=\/|$)/, '')
     .replace(/(^|\/)([A-G]#?)/g, (_, slash, root) => slash + pitch(names.indexOf(root)))
     .replaceAll('#', '♯')
-export const color = (n) =>
-  [
-    '#ff759b',
-    '#fb856c',
-    '#ff983e',
-    '#f2e878',
-    '#66efd1',
-    '#50d5f9',
-    '#619aff',
-    '#8e88ff',
-    '#c58bff',
-    '#ea82ee',
-    '#ffa477',
-    '#ffcf72',
-  ][n % 12]
+
+// Fixed pitch classes across keys and octaves. Accidentals bridge adjacent colours.
+const palette = [
+  '#ff6264', // C · 도
+  '#ff7d4b',
+  '#ffa13f', // D · 레
+  '#ffc34c',
+  '#ffe360', // E · 미
+  '#51dc84', // F · 파
+  '#42d4ce',
+  '#47aaff', // G · 솔
+  '#6c88fa',
+  '#535cc7', // A · 라
+  '#9879f2',
+  '#cb82ff', // B · 시
+]
+export const color = (n) => palette[n % 12]
+export const noteInk = (n) => n % 12 === 9 ? '#ffffff' : '#0d1021'
 
 export function chord(notes, start = 0, end = 1) {
   const tones = [...new Set(notes.map((n) => n % 12))]
