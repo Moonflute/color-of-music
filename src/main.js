@@ -1,6 +1,7 @@
 import '@fontsource-variable/manrope'
 import './style.css'
-import { study, parseMidi, pitch, color, noteInk, locate } from './music.js'
+import { readFile, release } from './files.js'
+import { study, pitch, color, noteInk, locate } from './music.js'
 import { estimateKey, keyAt, keyName, inspect, analyze, roles, transform } from './harmony.js'
 import { guides, reading } from './reading.js'
 import { Player } from './audio.js'
@@ -53,30 +54,77 @@ function load(song) {
     $('key').append(group)
   }
   options.op = ''
-  player.song = song
-  player.seek(0)
+  const previous = player.song
+  player.replace(song)
+  release(previous?.media)
+
   $('name').textContent = song.name
-  $('meta').textContent = 'MIDI  ·  ' + song.bpm + ' BPM'
+  $('meta').textContent =
+    (song.format || 'MIDI') + '  ·  ' + (song.media ? '원음 재생' : song.bpm + ' BPM')
   $('duration').textContent = stamp(song.duration)
   $('position').max = song.duration
   current = -1
   dirty = true
 }
+const dialog = $('importer')
+let pending
+function status(stage, value) {
+  $('stage').textContent = stage + (value != null ? '  ' + Math.round(value * 100) + '%' : '')
+  if (value == null) $('progress').removeAttribute('value')
+  else $('progress').value = value
+}
+function showFiles(error) {
+  $('processing').hidden = true
+  $('fileOptions').hidden = false
+  $('importError').hidden = !error
+  $('importError').textContent = error || ''
+  if (!dialog.open) dialog.showModal()
+}
+function closeImport() {
+  pending?.abort()
+  pending = null
+  dialog.close()
+}
 async function open(file) {
   if (!file) return
-  if (!/\.midi?$/i.test(file.name)) return message('.mid 또는 .midi 파일을 선택해 줘.')
+  pending?.abort()
+  player.pause()
+  const controller = (pending = new AbortController())
+  const { signal } = controller
+  $('fileOptions').hidden = true
+  $('processing').hidden = false
+  $('filename').textContent = file.name
+  status('파일 확인 중')
+  if (!dialog.open) dialog.showModal()
   try {
-    if (file.size > 5e6) throw Error('5MB 이하의 MIDI 파일을 골라줘.')
-    load(parseMidi(await file.arrayBuffer(), file.name))
+    const song = await readFile(file, signal, (...args) => {
+      if (!signal.aborted) status(...args)
+    })
+    if (signal.aborted) {
+      release(song.media)
+      return
+    }
+    load(song)
+    dialog.close()
   } catch (error) {
-    message(
-      /[가-힣]/.test(error?.message)
-        ? error.message
-        : 'MIDI 파일을 읽을 수 없어. 파일 형식을 확인해 줘.',
-    )
+    if (!signal.aborted)
+      showFiles(
+        /[가-힣]/.test(error?.message)
+          ? error.message
+          : '파일을 읽을 수 없어요. 형식이나 오디오 코덱을 확인해 주세요.',
+      )
+  } finally {
+    if (controller === pending) pending = null
   }
 }
-$('open').onclick = () => $('file').click()
+$('open').onclick = () => showFiles()
+$('cancel').onclick = $('dismiss').onclick = closeImport
+dialog.oncancel = closeImport
+for (const button of dialog.querySelectorAll('[data-accept]'))
+  button.onclick = () => {
+    $('file').accept = button.dataset.accept
+    $('file').click()
+  }
 $('file').onchange = (e) => {
   open(e.target.files[0])
   e.target.value = ''
@@ -148,7 +196,7 @@ async function toggle() {
   if (player.playing) return player.pause()
   try {
     await player.unlock()
-    player.play()
+    await player.play()
   } catch {
     message('브라우저의 오디오 재생 설정을 확인해 줘.')
   }
@@ -156,6 +204,7 @@ async function toggle() {
 $('play').onclick = toggle
 $('loop').onclick = () => {
   player.loop = !player.loop
+  if (player.song.media) player.song.media.loop = player.loop
   current = -1
   dirty = true
   $('loop').setAttribute('aria-pressed', player.loop)
@@ -188,7 +237,14 @@ setVolume(volume)
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
 $('mute').onclick = () => setVolume(player.volume ? 0 : volume)
 window.onkeydown = (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('select,input,button:focus-visible')) return
+  if (
+    dialog.open ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.target.matches('select,input,button:focus-visible')
+  )
+    return
   if (e.code === 'Space') {
     e.preventDefault()
     toggle()
@@ -226,6 +282,11 @@ function updateChord(index) {
   $('key').options[0].textContent = keyName(auto) + ' · ' + source
   data = inspect(player.song, index, key, player.loop)
   updateReading()
+  $('chordTitle').textContent = player.song.media
+    ? tones.length === 1
+      ? '추정 음'
+      : '추정 코드'
+    : '현재 코드'
   $('chord').textContent = label
   $('chord').classList.toggle('long', label.length >= 7)
   const order = [...tones].sort((a, b) => ((a - tones[0] + 12) % 12) - ((b - tones[0] + 12) % 12))

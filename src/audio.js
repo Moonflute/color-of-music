@@ -7,7 +7,30 @@ export class Player {
   volume = 0.62
   loop = true
 
+  replace(song) {
+    this.pause()
+    if (this.song?.media) {
+      this.source?.disconnect()
+      this.source = null
+      this.song.media.onended = null
+      this.song.media.onpause = null
+    }
+    this.song = song
+    this.offset = 0
+    if (song.media) {
+      const media = song.media
+      media.loop = this.loop
+      media.onended = () => {
+        this.playing = false
+      }
+      media.onpause = () => {
+        if (media.paused) this.playing = false
+      }
+    }
+  }
+
   get time() {
+    if (this.song?.media) return this.song.media.currentTime
     return this.playing ? this.offset + (this.ctx.currentTime - this.base) * this.speed : this.offset
   }
 
@@ -32,6 +55,11 @@ export class Player {
 
   pause() {
     if (!this.playing) return
+    if (this.song.media) {
+      this.song.media.pause()
+      this.playing = false
+      return
+    }
     this.offset = this.time
     this.playing = false
     clearInterval(this.timer)
@@ -42,6 +70,12 @@ export class Player {
   }
 
   seek(seconds, speed = this.speed) {
+    if (this.song.media) {
+      this.speed = speed
+      this.song.media.playbackRate = speed
+      this.song.media.currentTime = seconds
+      return
+    }
     const resume = this.playing
     this.pause()
     this.offset = seconds
@@ -51,6 +85,22 @@ export class Player {
 
   play() {
     if (this.playing) return
+    const { media } = this.song
+    if (media) {
+      if (!this.source) {
+        this.source = this.ctx.createMediaElementSource(media)
+        this.source.connect(this.master)
+      }
+      if (media.ended || media.currentTime >= this.song.duration) media.currentTime = 0
+      media.playbackRate = this.speed
+      media.preservesPitch = true
+      this.playing = true
+      return media.play().catch((error) => {
+        if (this.song.media !== media || error.name === 'AbortError') return
+        this.playing = false
+        throw error
+      })
+    }
     if (this.offset >= this.song.duration) this.offset = 0
     this.base = this.ctx.currentTime
     this.bus = this.ctx.createGain()

@@ -13,8 +13,11 @@
     "vite": "^8.4.6"
   },
   "dependencies": {
+    "@coderline/alphatab": "^1.10.0",
     "@fontsource-variable/manrope": "^6.0.0",
     "@tonaljs/chord-detect": "^4.12.2",
-    "@tonejs/midi": "^2.0.28"
+    "@tonejs/midi": "^2.0.28",
+    "fft.js": "^4.0.4",
+    "mediabunny": "^1.66.8"
   }
 }

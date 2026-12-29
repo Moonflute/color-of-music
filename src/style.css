@@ -845,3 +845,126 @@ body[data-view='function'] #timeline button {
 #chord.long {
   font-size: clamp(18px, 3.25vw, 38px);
 }
+
+#importer {
+  width: min(410px, 92vw);
+  padding: clamp(16px, 5vw, 25px);
+  background: linear-gradient(150deg, #1a1c31, #0f1120 72%);
+  color: #f6f6ff;
+  border: 1px solid #ffffff20;
+  border-radius: 22px;
+  box-shadow: 0 22px 92px #0009;
+}
+#importer::backdrop {
+  background: #030511ac;
+  backdrop-filter: blur(10px);
+}
+.importTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 17px;
+}
+.importTop h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.04em;
+}
+#dismiss {
+  color: #bbc1d8;
+}
+#fileOptions button {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 9px 0;
+  padding: 14px;
+  gap: 15px;
+  border-radius: 14px;
+  border: 1px solid #ffffff12;
+  text-align: left;
+  background: #ffffff05;
+  font-size: 15px;
+  height: auto;
+}
+#fileOptions button:hover {
+  background: #a395ff16;
+  border-color: #a395ff65;
+}
+#fileOptions button::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid #999db6;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  margin-left: auto;
+}
+#fileOptions svg {
+  width: 24px;
+  height: 24px;
+  color: #bcadff;
+  stroke-width: 1.6;
+  flex-shrink: 0;
+}
+#fileOptions button:nth-child(2) svg {
+  color: #75d5fe;
+}
+#fileOptions button:nth-child(3) svg {
+  color: #78ebbf;
+}
+#fileOptions button:nth-child(4) svg {
+  color: #ffa99b;
+}
+#fileOptions small {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0;
+  margin-top: 3px;
+  font-weight: 500;
+}
+#fileOptions p {
+  font-size: 13px;
+  line-height: 1.75;
+  color: #acb3cf;
+  margin: 18px 1px 0;
+  word-break: keep-all;
+}
+#fileOptions #importError {
+  color: #ffb2ba;
+}
+#processing {
+  text-align: center;
+  padding-top: 8px;
+}
+#filename {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: var(--lavender);
+  margin: 20px 0 10px;
+}
+#stage {
+  font-size: 14px;
+  color: #c8c9dd;
+}
+#cancel {
+  width: 100%;
+  background: #ffffff0c;
+  margin-top: 24px;
+  color: var(--lavender);
+}
+@media (max-width: 360px) {
+  #fileOptions button {
+    gap: 9px;
+    padding: 11px;
+  }
+  #fileOptions small {
+    font-size: 11px;
+  }
+}

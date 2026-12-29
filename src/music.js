@@ -27,7 +27,7 @@ const palette = [
   '#cb82ff', // B · 시
 ]
 export const color = (n) => palette[n % 12]
-export const noteInk = (n) => n % 12 === 9 ? '#ffffff' : '#0d1021'
+export const noteInk = (n) => (n % 12 === 9 ? '#ffffff' : '#0d1021')
 
 export function chord(notes, start = 0, end = 1) {
   const tones = [...new Set(notes.map((n) => n % 12))]
@@ -79,7 +79,7 @@ export function study() {
   return { key: 0, name: 'Chord Study No. 1', bpm: 80, duration: 24, notes, chords }
 }
 
-export function parseMidi(bytes, fileName) {
+export function parseMidi(bytes, fileName, signatures) {
   if (bytes.byteLength > 5e6) throw Error('5MB 이하의 MIDI 파일을 골라줘.')
   const { tracks, header } = new Midi(bytes)
   const notes = tracks
@@ -147,7 +147,10 @@ export function parseMidi(bytes, fileName) {
   }
   const bpm = Math.round(header.tempos[0]?.bpm || 120)
   return {
-    signatures: header.keySignatures.map((s) => ({ ...s, time: header.ticksToSeconds(s.ticks) })),
+    signatures: (signatures ?? header.keySignatures).map((s) => ({
+      ...s,
+      time: header.ticksToSeconds(s.ticks),
+    })),
     name: fileName.replace(/\.midi?$/i, ''),
     duration,
     notes,
@@ -161,7 +164,8 @@ export function locate(chords, seconds) {
     hi = chords.length - 1
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (seconds >= chords[mid].end) lo = mid + 1
+    // HTMLMediaElement may truncate a seek position to whole microseconds.
+    if (seconds + 1e-6 >= chords[mid].end) lo = mid + 1
     else hi = mid
   }
   return lo
