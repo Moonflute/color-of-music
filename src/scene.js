@@ -1,5 +1,6 @@
 import { pitch, color, noteInk } from './music.js'
 import { pc, directions, transform, roles, degrees, note, keyName } from './harmony.js'
+import { home, meshFrame } from './mesh-view.js'
 
 const turn = Math.PI * 2
 const height = Math.sqrt(0.75)
@@ -97,13 +98,13 @@ export function createScene(canvas, positionKeys) {
         pitch(n),
         p,
         active ? noteInk(n) : natural ? ink : muted,
-        Math.max(10, Math.min(21, r * 0.75)),
+        Math.max(8, Math.min(38, r * 0.75)),
         active ? 820 : 520,
       )
   }
 
-  function scaleArrow(points, selected, step, r) {
-    const [ox, oy] = selected.origin || [cx, cy]
+  function scaleArrow(points, selected, step, r, point) {
+    const [ox, oy] = selected.origin ? point(...selected.origin) : [cx, cy]
     const distance = ([x, y], u, v) => Math.hypot(x - u, (y - v) * 1.5)
     const from = points.filter((p) => p[2] === selected.tones[0])
     const to = points.filter((p) => p[2] === selected.to % 12)
@@ -143,7 +144,7 @@ export function createScene(canvas, positionKeys) {
     ctx.shadowBlur = 5
     dot(a, r + 4, null, ink, 1.5)
     dot(b, r + 2, null, color(b[2]), 1.7)
-    if (options.labels) text(pitch(b[2]), b, ink, Math.max(10, Math.min(21, r * 0.75)))
+    if (options.labels) text(pitch(b[2]), b, ink, Math.max(8, Math.min(38, r * 0.75)))
     ctx.beginPath()
     ctx.moveTo(...start)
     ctx.quadraticCurveTo(...control, ...tip)
@@ -154,18 +155,17 @@ export function createScene(canvas, positionKeys) {
     ctx.restore()
   }
 
-  function mesh({ ch, next, shared, key, previous }, interactive = false) {
-    const selected = interactive && options.selection
+  function mesh({ ch, next, shared, key, previous }, frame) {
+    const selected = frame && options.selection
+    const camera = frame ? options.camera : home
     if (selected) {
       ch = selected
       next = null
       shared = []
     }
     const fade = options.playing && !selected ? clamp((phase * (ch.end - ch.start)) / 0.6) : 1
-    // Four staggered rows of 4, 3, 4, 3 notes cover all twelve pitch classes.
-    // Let this central group fill a narrow screen before showing repetitions.
-    const step = interactive
-      ? Math.min(w / 3.78, area / 3.2, 208)
+    const step = frame
+      ? frame.step * camera.zoom
       : small
         ? Math.min(w / 5.15, Math.max(56, area * 0.31))
         : Math.min(w / 7.3, Math.max(85, area * 0.315))
@@ -173,16 +173,25 @@ export function createScene(canvas, positionKeys) {
     const rx = Math.ceil(w / step / 2) + 1,
       ry = Math.ceil(h / dy / 2) + 2
     const pts = []
-    const radius = interactive ? Math.max(10, Math.min(step * 0.226, 34)) : Math.min(step * 0.202, 23)
-    // Keep complete buttons clear of the chord label, tools and result caption.
-    // In a short landscape viewport the controls sit beside the lattice.
-    const side = h < 300 && w >= 530 ? Math.min(w * 0.26, 205) : radius + 5
-    const visible = ([x, y]) =>
-      !interactive || (x >= side && x <= w - side && Math.abs(y - cy) <= area / 2 - radius)
+    const radius = frame
+      ? Math.max(7, Math.min(step * 0.226, 34 * camera.zoom, 80))
+      : Math.min(step * 0.202, 23)
+    const side = frame?.landscape ? Math.min(w * 0.26, 205) : 0
+    const edge = ([x, y]) => Math.min(x - side, w - side - x, area / 2 - Math.abs(y - cy))
+    const visible = (p) => !frame || edge(p) > 0
     const has = (chord, ps) => ps.every((p) => chord?.tones.includes(p[2]) && visible(p))
-    const point = (i, j) => [cx + (i + j * 0.5 - 0.5) * step, cy + (j + 0.49) * dy, pc(key + 7 * i + 3 * j)]
-    for (let j = -ry; j <= ry; j++) {
-      for (let col = -rx; col <= rx; col++) {
+    const point = (i, j) => [
+      cx + (i + j * 0.5 - 0.5 + camera.x) * step,
+      cy + (j + 0.49) * dy + camera.y * step,
+      pc(key + 7 * i + 3 * j),
+      i,
+      j,
+    ]
+    // Regenerate only the rows and columns around the viewport, even after long pans.
+    const row = Math.round(-camera.y / height)
+    const column = Math.round(-camera.x)
+    for (let j = row - ry; j <= row + ry; j++) {
+      for (let col = column - rx; col <= column + rx; col++) {
         const i = col - Math.floor(j / 2)
         const a = point(i, j),
           b = point(i + 1, j),
@@ -198,7 +207,7 @@ export function createScene(canvas, positionKeys) {
             ctx.save()
             ctx.shadowColor = '#040514'
             ctx.shadowBlur = 6
-            text(pitch(a[2]) + (tip === down ? 'm' : ''), mid, ink, Math.min(19, step * 0.15), 740)
+            text(pitch(a[2]) + (tip === down ? 'm' : ''), mid, ink, Math.min(32, step * 0.15), 740)
             ctx.restore()
           } else if (fade < 1 && has(previous, face)) {
             ctx.save()
@@ -218,9 +227,8 @@ export function createScene(canvas, positionKeys) {
       ]) {
         const active = has(ch, [a, b]),
           future = has(next, [a, b])
-        const c = blend(a, b, color(n), color(b[2]))
         if (active) {
-          line(a, b, c, small ? 2 : 2.6)
+          line(a, b, blend(a, b, color(n), color(b[2])), small ? 2 : 2.6)
           if (future) line(a, b, '#ffffff99', 0.9)
         } else if (future) {
           ctx.lineDashOffset = options.playing ? -phase * 18 : 0
@@ -235,10 +243,8 @@ export function createScene(canvas, positionKeys) {
       const n = p[2]
       const active = ch.tones.includes(n)
       const natural =
-        interactive &&
-        Math.abs(p[0] - cx) < step * 2 &&
-        Math.abs(p[1] - cy) < step * 1.5 &&
-        pitch(n).length === 1
+        frame && Math.abs(p[0] - cx) < step * 2 && Math.abs(p[1] - cy) < step * 1.5 && pitch(n).length === 1
+      if (frame) ctx.globalAlpha = clamp(edge(p) / radius)
       vertex(p, n, radius, active, shared.includes(n), natural)
       if (active && fade < 1 && !previous?.tones.includes(n)) {
         ctx.save()
@@ -252,10 +258,14 @@ export function createScene(canvas, positionKeys) {
         ctx.setLineDash([])
       }
     }
+    ctx.globalAlpha = 1
     // The outer repetitions are dimmer so the central triangles are easy to follow.
     ctx.save()
     ctx.translate(cx, cy)
-    ctx.scale(Math.max(w / 2, step * 2.75), Math.max(100, Math.min(area * 0.82, step * 3.15)))
+    ctx.scale(
+      Math.max(w / 2, step * 2.75),
+      Math.max(100, Math.min(area * 0.82, (frame?.step ?? step) * 3.15)),
+    )
     const shade = ctx.createRadialGradient(0, 0, 0.28, 0, 0, 1.13)
     shade.addColorStop(0, '#08091200')
     shade.addColorStop(0.62, '#08091251')
@@ -263,11 +273,11 @@ export function createScene(canvas, positionKeys) {
     ctx.fillStyle = shade
     ctx.fillRect(-2, -5, 4, 10)
     ctx.restore()
-    if (interactive) {
+    if (frame) {
       // Extend the hit area beyond the visible disc, leaving a gap between neighbours.
-      const hitSize = Math.min(step, Math.max(44, Math.min(step * 0.75, 106)))
-      positionKeys(targets, hitSize, [w, h, key].join(), selected?.tones)
-      if (selected?.to) scaleArrow(targets, selected, step, radius)
+      const hitSize = Math.min(step, Math.max(44, Math.min(step * 0.75, 106 * camera.zoom)))
+      positionKeys(targets, hitSize, [w, h, key, camera.x, camera.y, camera.zoom].join(), selected?.tones)
+      if (selected?.to) scaleArrow(targets, selected, step, radius, point)
     }
   }
 
@@ -494,7 +504,7 @@ export function createScene(canvas, positionKeys) {
     })
   }
 
-  const render = { mesh: (data) => mesh(data, true), plr, function: functional, voices: voice }
+  const render = { plr, function: functional, voices: voice }
   return function draw(view, data, time, settings) {
     options = settings
     size()
@@ -502,10 +512,15 @@ export function createScene(canvas, positionKeys) {
     ctx.clearRect(0, 0, w, h)
     const { start, end } = data.ch
     phase = clamp((time - start) / (end - start))
+    if (view === 'mesh') {
+      const frame = meshFrame(w, h)
+      area = frame.area
+      cy = frame.cy
+      return mesh(data, frame)
+    }
     const reserve = view === 'plr' && data.from ? 30 : 0
-    const meshView = view === 'mesh'
-    const top = meshView ? (h < 300 && w >= 530 ? 10 : 66) : small ? 104 : 12
-    const bottom = meshView ? (h < 300 ? 46 : 64) : small ? 68 : 85
+    const top = small ? 104 : 12
+    const bottom = small ? 68 : 85
     area = Math.max(128, h - top - bottom - reserve)
     cy = top + area / 2
     render[view](data)

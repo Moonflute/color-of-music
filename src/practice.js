@@ -81,6 +81,7 @@ export function createPractice(player, change, message) {
   let stack = true
   let timer
   let layout
+  let cells = new Map()
 
   for (const midi of scale) {
     const button = document.createElement('button')
@@ -176,22 +177,29 @@ export function createPractice(player, change, message) {
       cy = keys.clientHeight / 2
     const dist = ([x, y]) => Math.hypot(x - cx, y - cy)
     points.sort((a, b) => a[2] - b[2] || dist(a) - dist(b))
-    keys.replaceChildren(
-      ...points.map(([x, y, n]) => {
-        const button = document.createElement('button')
-        button.style.left = x + 'px'
-        button.style.top = y + 'px'
-        button.style.width = button.style.height = size + 'px'
+    // Reuse buttons during a drag. Lattice coordinates stay fixed as pixels move.
+    const next = new Map()
+    keys.style.setProperty('--hit-size', size + 'px')
+    for (const [x, y, n, i, j] of points) {
+      const cell = [i, j, n].join()
+      let button = cells.get(cell)
+      if (!button) {
+        button = document.createElement('button')
         button.dataset.pc = n
-        if (seen.has(n)) button.tabIndex = -1
-        seen.add(n)
         button.setAttribute('aria-label', solfege(n) + ' ' + pitch(n))
         button.setAttribute('aria-pressed', !!tones?.includes(n))
         button.onclick = () =>
-          tap(n === 0 && stack && notes.includes(72) && !notes.includes(60) ? 72 : 60 + n, [x, y])
-        return button
-      }),
-    )
+          tap(n === 0 && stack && notes.includes(72) && !notes.includes(60) ? 72 : 60 + n, [i, j])
+        keys.append(button)
+      }
+      button.style.left = x + 'px'
+      button.style.top = y + 'px'
+      button.tabIndex = seen.has(n) ? -1 : 0
+      seen.add(n)
+      next.set(cell, button)
+    }
+    for (const [cell, button] of cells) if (!next.has(cell)) button.remove()
+    cells = next
   }
   return { position, clear }
 }

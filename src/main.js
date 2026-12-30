@@ -7,6 +7,7 @@ import { guides, reading } from './reading.js'
 import { Player } from './audio.js'
 import { createScene } from './scene.js'
 import { createPractice, scale } from './practice.js'
+import { attachMeshGestures, home } from './mesh-view.js'
 
 const $ = (id) => document.getElementById(id)
 document.querySelectorAll('svg').forEach((el) => el.setAttribute('viewBox', '0 0 24 24'))
@@ -21,7 +22,7 @@ for (const [i, n] of scale.slice(0, -1).entries()) {
 }
 const player = new Player()
 const footer = document.querySelector('footer')
-const options = { labels: true, glow: 1 }
+const options = { labels: true, glow: 1, camera: home }
 const stamp = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 const fill = (el, target = el) => target.style.setProperty('--pos', (100 * el.value) / el.max + '%')
 const describe = (id, label) => {
@@ -44,6 +45,10 @@ const practice = createPractice(
   message,
 )
 const draw = createScene(document.querySelector('canvas'), practice.position)
+attachMeshGestures($('meshKeys'), $('meshHome'), (camera) => {
+  options.camera = camera
+  dirty = true
+})
 function message(s) {
   $('message').textContent = s
   $('message').hidden = false
