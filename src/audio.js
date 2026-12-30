@@ -6,6 +6,7 @@ export class Player {
   speed = 1
   volume = 0.62
   loop = true
+  previewId = 0
 
   replace(song) {
     this.pause()
@@ -51,6 +52,29 @@ export class Player {
   setVolume(value) {
     this.volume = value
     if (this.master) this.master.gain.setTargetAtTime(value, this.ctx.currentTime, 0.01)
+  }
+
+  // Auditions share the instrument and volume, but have their own clock and bus.
+  // In particular, transport speed and the current media file never affect tuning.
+  stopPreview() {
+    this.previewId++
+    const bus = this.previewBus
+    if (!bus) return
+    this.previewBus = null
+    bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.009)
+    setTimeout(() => bus.disconnect(), 80)
+  }
+
+  async preview(notes, duration = 1) {
+    this.stopPreview()
+    const id = this.previewId
+    await this.unlock()
+    if (id !== this.previewId) return
+    const bus = (this.previewBus = this.ctx.createGain())
+    bus.connect(this.master)
+    const start = this.ctx.currentTime
+    const velocity = 1.05 / Math.sqrt(notes.length)
+    for (const midi of notes) this.tone(midi, velocity, start, duration, bus)
   }
 
   pause() {
@@ -127,14 +151,21 @@ export class Player {
   }
 
   sound(note, now) {
-    const ctx = this.ctx
     const start = this.base + (Math.max(note.time, now) - this.offset) / this.speed
     const length = Math.min(20, (note.duration + note.time - Math.max(note.time, now)) / this.speed)
+    const osc = this.tone(note.midi, note.velocity, start, length, this.bus)
+    const active = this.active
+    active.add(osc)
+    osc.onended = () => active.delete(osc)
+  }
+
+  tone(midi, velocity, start, length, bus) {
+    const ctx = this.ctx
     const osc = ctx.createOscillator()
     osc.setPeriodicWave(this.wave)
-    osc.frequency.value = 440 * 2 ** ((note.midi - 69) / 12)
+    osc.frequency.value = 440 * 2 ** ((midi - 69) / 12)
     const gain = ctx.createGain()
-    const peak = 0.16 * note.velocity
+    const peak = 0.16 * velocity
     gain.gain.setValueAtTime(0, start)
     gain.gain.linearRampToValueAtTime(peak, start + Math.min(length * 0.35, 0.009))
     gain.gain.exponentialRampToValueAtTime(
@@ -142,11 +173,9 @@ export class Player {
       start + length,
     )
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length + 0.24)
-    osc.connect(gain).connect(this.bus)
-    const active = this.active
-    active.add(osc)
-    osc.onended = () => active.delete(osc)
+    osc.connect(gain).connect(bus)
     osc.start(start)
     osc.stop(start + length + 0.25)
+    return osc
   }
 }

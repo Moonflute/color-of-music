@@ -87,6 +87,7 @@
     </dialog>
     <main>
       <canvas aria-label="화음과 성부 진행"></canvas>
+      <div id="meshKeys" role="group" aria-label="톤네츠 음 선택"></div>
       <section class="current">
         <small id="chordTitle">현재 코드</small>
         <h1 id="chord"></h1>
@@ -118,6 +119,11 @@
         </div>
         <strong id="summary"></strong>
         <div id="detail"></div>
+        <div id="result" role="status" aria-atomic="true" hidden>
+          <strong id="answer"></strong>
+          <span id="meaning"></span>
+          <div id="selection"></div>
+        </div>
       </div>
       <div id="options" popover>
         <label>음 이름 표시<input type="checkbox" id="labels" checked /></label>
@@ -126,6 +132,22 @@
       </div>
       <output id="message" role="status" hidden></output>
     </main>
+    <section id="practice" aria-label="톤네츠 연주">
+      <div class="modes" role="group" aria-label="연주 방법">
+        <button id="single" aria-pressed="false">한 음씩</button>
+        <button id="stack" aria-pressed="true">코드 쌓기</button>
+      </div>
+      <div id="scale" role="group" aria-label="도부터 높은 도까지"></div>
+      <div class="actions">
+        <button id="listen">
+          <svg class="solid"><path d="M6 4v16l13-8Z" /></svg>
+          <span>음계 듣기</span>
+        </button>
+        <button id="clear" disabled title="선택 비우기">
+          <svg><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7" /></svg>비우기
+        </button>
+      </div>
+    </section>
     <footer>
       <div id="timeline" aria-label="코드 진행"></div>
       <div class="seek">

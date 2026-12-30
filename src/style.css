@@ -153,7 +153,7 @@ body[data-view='mesh'] main::after {
   pointer-events: none;
   background:
     linear-gradient(transparent calc(100% - 105px), #080912 99%),
-    radial-gradient(ellipse 22% 43% at 4% 10%, #080912 39%, transparent);
+    radial-gradient(ellipse at 0% 6%, #080912 9%, transparent 24%);
 }
 .current {
   position: absolute;
@@ -966,5 +966,286 @@ body[data-view='function'] #timeline button {
   }
   #fileOptions small {
     font-size: 11px;
+  }
+}
+
+/* Keep the pitch strip separate from the song's transport and timeline. */
+body[data-view='mesh'] {
+  grid-template-rows: var(--header) minmax(290px, 1fr) auto auto;
+}
+body:not([data-view='mesh']) :is(#practice, #meshKeys),
+.practicing :is(#summary, #detail) {
+  display: none;
+}
+#meshKeys {
+  position: absolute;
+  inset: 0;
+}
+#meshKeys button {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 50%;
+  padding: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  #meshKeys button:hover {
+    background: #ffffff0a;
+    box-shadow: inset 0 0 0 1px #e0deff75;
+  }
+}
+#meshKeys button:active {
+  background: #ffffff22;
+}
+.practicing #chordTitle::before {
+  content: '곡 · ';
+}
+.practicing .current {
+  opacity: 0.75;
+}
+.practicing #chord {
+  font-size: clamp(22px, 3vw, 34px);
+  margin-bottom: 5px;
+}
+#result {
+  line-height: 1.25;
+}
+#answer {
+  font-size: clamp(23px, 2.3vw, 30px);
+  font-weight: 750;
+}
+#meaning {
+  color: var(--lavender);
+  font-size: 14px;
+  font-weight: 650;
+  margin-left: 5px;
+}
+#selection {
+  margin-top: 4px;
+  color: #d5d9f3;
+  font-size: 14px;
+  text-wrap: balance;
+}
+#practice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 34px);
+  margin: 0 var(--pad);
+  padding: 5px 0 10px;
+}
+#practice button {
+  font-size: 13px;
+  gap: 5px;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.modes,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.modes {
+  border: 1px solid #ffffff13;
+  border-radius: 12px;
+  padding: 3px;
+  background: #111321;
+}
+.modes button {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  color: #aeb2cb;
+}
+.modes [aria-pressed='true'] {
+  background: #312e4e;
+  color: #ded6ff;
+}
+.actions svg {
+  width: 16px;
+  height: 16px;
+}
+#listen {
+  min-width: 101px;
+  background: #b4a6ff18;
+  border: 1px solid #b4a6ff3d;
+  color: #d6ceff;
+}
+#listen:hover {
+  background: #b4a6ff2e;
+}
+#clear {
+  color: #c5cae2;
+}
+#clear:disabled {
+  color: #777e9c;
+  cursor: default;
+  background: none;
+}
+#scale {
+  flex: 1;
+  max-width: 570px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: clamp(4px, 0.6vw, 9px);
+}
+#scale button {
+  position: relative;
+  transition: border-color 0.12s;
+  transform: none;
+  -webkit-tap-highlight-color: transparent;
+  min-width: 0;
+  border-radius: 10px;
+  height: 56px;
+  padding: 4px 0 0;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.3;
+  font-size: 16px;
+  font-weight: 730;
+  background: color-mix(in srgb, var(--tone) 12%, #10111d);
+  border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent);
+}
+#scale button::before {
+  content: '';
+  position: absolute;
+  inset: 0 17% auto;
+  height: 3px;
+  background: var(--tone);
+  border-radius: 0 0 4px 4px;
+}
+#scale small {
+  color: color-mix(in srgb, var(--tone) 62%, white);
+  font-weight: 650;
+  font-size: 12px;
+}
+#scale button:hover,
+#scale .upcoming {
+  border-color: var(--tone);
+}
+#scale [aria-pressed='true'] {
+  background: var(--tone);
+  border-color: var(--tone);
+  color: var(--ink);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--tone) 26%, transparent);
+}
+#scale [aria-pressed='true'] small {
+  color: inherit;
+}
+@media (max-width: 850px) {
+  #practice {
+    display: grid;
+    max-width: 480px;
+    width: calc(100% - var(--pad) * 2);
+    margin-inline: auto;
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    gap: 8px 0;
+    padding-bottom: 5px;
+  }
+  #scale {
+    grid-row: 1;
+    grid-column: span 2;
+  }
+  #scale button {
+    height: 49px;
+    font-size: 15px;
+    border-radius: 8px;
+  }
+  #scale small {
+    font-size: 11px;
+  }
+  #selection,
+  #meaning {
+    font-size: 12px;
+  }
+  .modes button {
+    padding: 0 9px;
+  }
+  .actions button {
+    padding: 0 6px;
+  }
+  #listen {
+    min-width: 92px;
+  }
+}
+@media (max-width: 360px) {
+  #practice button {
+    font-size: 12px;
+  }
+  #scale button {
+    font-size: 14px;
+  }
+  .modes,
+  .actions {
+    gap: 1px;
+  }
+  .modes button,
+  .actions button {
+    padding: 0 5px;
+  }
+  #listen {
+    min-width: 82px;
+  }
+}
+@media (max-height: 740px) {
+  #practice {
+    padding-block: 2px;
+    row-gap: 4px;
+  }
+  #scale button {
+    height: 44px;
+  }
+  #selection {
+    margin-top: 1px;
+  }
+}
+@media (max-height: 680px) and (max-width: 769px) {
+  body[data-view='mesh'] {
+    --header: 96px;
+  }
+  body[data-view='mesh'] header {
+    grid-template-rows: 49px 45px;
+  }
+  body[data-view='mesh'] footer {
+    padding-block: 4px max(6px, env(safe-area-inset-bottom));
+  }
+  body[data-view='mesh'] #timeline button {
+    height: 32px;
+  }
+}
+@media (max-height: 630px) and (max-width: 769px) {
+  body[data-view='mesh'] {
+    grid-template-rows: var(--header) minmax(265px, 1fr) auto auto;
+  }
+  body[data-view='mesh'] :is(.track, #volume) {
+    display: none;
+  }
+  body[data-view='mesh'] .controls {
+    grid-area: 1 / 1;
+    gap: 3vw;
+  }
+}
+@media (max-height: 530px) and (min-width: 770px) {
+  body[data-view='mesh'] {
+    grid-template-rows: var(--header) minmax(176px, 1fr) auto auto;
+  }
+  body[data-view='mesh'] main::after {
+    background:
+      linear-gradient(transparent 68%, #080912 99%),
+      linear-gradient(90deg, #080912 15%, transparent 32%, transparent 68%, #080912 87%);
+  }
+  #practice {
+    display: flex;
+    max-width: none;
+    gap: 10px;
+  }
+  #answer {
+    font-size: 17px;
+  }
+  #selection {
+    font-size: 12px;
   }
 }

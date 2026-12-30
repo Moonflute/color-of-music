@@ -6,10 +6,11 @@ import { estimateKey, keyAt, keyName, inspect, analyze, roles, transform } from 
 import { guides, reading } from './reading.js'
 import { Player } from './audio.js'
 import { createScene } from './scene.js'
+import { createPractice, scale } from './practice.js'
 
 const $ = (id) => document.getElementById(id)
 document.querySelectorAll('svg').forEach((el) => el.setAttribute('viewBox', '0 0 24 24'))
-for (const [i, n] of [0, 2, 4, 5, 7, 9, 11].entries()) {
+for (const [i, n] of scale.slice(0, -1).entries()) {
   const item = document.createElement('span')
   const key = document.createElement('b')
   key.style.background = color(n)
@@ -18,7 +19,6 @@ for (const [i, n] of [0, 2, 4, 5, 7, 9, 11].entries()) {
   item.append(key, '도레미파솔라시'[i])
   $('palette').append(item)
 }
-const draw = createScene(document.querySelector('canvas'))
 const player = new Player()
 const options = { labels: true, glow: 1 }
 const stamp = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
@@ -33,6 +33,16 @@ let data,
   dirty = true,
   wasPlaying = false
 let timeout
+const practice = createPractice(
+  player,
+  (result) => {
+    options.selection = result
+    if (data) setCanvasLabel()
+    dirty = true
+  },
+  message,
+)
+const draw = createScene(document.querySelector('canvas'), practice.position)
 function message(s) {
   $('message').textContent = s
   $('message').hidden = false
@@ -40,6 +50,7 @@ function message(s) {
   timeout = setTimeout(() => ($('message').hidden = true), 3500)
 }
 function load(song) {
+  practice.clear()
   player.pause()
   const automatic = song.key == null
   song.key ??= estimateKey(song.notes)
@@ -59,8 +70,7 @@ function load(song) {
   release(previous?.media)
 
   $('name').textContent = song.name
-  $('meta').textContent =
-    (song.format || 'MIDI') + '  ·  ' + (song.media ? '원음 재생' : song.bpm + ' BPM')
+  $('meta').textContent = (song.format || 'MIDI') + '  ·  ' + (song.media ? '원음 재생' : song.bpm + ' BPM')
   $('duration').textContent = stamp(song.duration)
   $('position').max = song.duration
   current = -1
@@ -74,6 +84,7 @@ function status(stage, value) {
   else $('progress').value = value
 }
 function showFiles(error) {
+  practice.clear()
   $('processing').hidden = true
   $('fileOptions').hidden = false
   $('importError').hidden = !error
@@ -87,6 +98,7 @@ function closeImport() {
 }
 async function open(file) {
   if (!file) return
+  practice.clear()
   pending?.abort()
   player.pause()
   const controller = (pending = new AbortController())
@@ -167,6 +179,7 @@ $('key').onchange = () => {
 const views = [...document.querySelectorAll('nav button[data-view]')]
 function selectView() {
   const target = views.find((button) => button.dataset.view === location.hash.slice(1)) || views[0]
+  if (view !== target.dataset.view) practice.clear()
   view = target.dataset.view
   options.op = ''
   current = -1
@@ -237,6 +250,8 @@ setVolume(volume)
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
 $('mute').onclick = () => setVolume(player.volume ? 0 : volume)
 window.onkeydown = (e) => {
+  if (e.key === 'Escape' && options.selection && !dialog.open && !document.querySelector(':popover-open'))
+    practice.clear()
   if (
     dialog.open ||
     e.altKey ||
@@ -253,13 +268,18 @@ window.onkeydown = (e) => {
   if (e.code === 'ArrowRight') skip(1)
 }
 
+function setCanvasLabel() {
+  const result = options.selection
+  const context = result
+    ? [result.answer, result.meaning, result.detail]
+    : [$('summary').textContent, $('detail').textContent]
+  document.querySelector('canvas').setAttribute('aria-label', [guides[view][0], ...context].join(' · '))
+}
 function updateReading() {
   const [title, detail] = reading(view, data, options.op)
   $('summary').textContent = title
   $('detail').textContent = detail
-  document
-    .querySelector('canvas')
-    .setAttribute('aria-label', guides[view][0] + ' · ' + title + ' · ' + detail)
+  setCanvasLabel()
   $('relations').hidden = view !== 'plr' || !data.from
   if (!$('relations').hidden)
     for (const btn of relationButtons) {

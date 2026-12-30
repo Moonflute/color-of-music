@@ -10,7 +10,7 @@ const muted = '#969dbd'
 const dark = '#0d1021'
 const operations = Object.keys(directions)
 
-export function createScene(canvas) {
+export function createScene(canvas, positionKeys) {
   const ctx = canvas.getContext('2d')
   let w, h, cx, cy, area, small, scale, options, phase
   function size() {
@@ -82,32 +82,92 @@ export function createScene(canvas) {
   function center(points) {
     return [0, 1].map((i) => points.reduce((sum, p) => sum + p[i], 0) / points.length)
   }
-  function vertex(p, n, r, active, shared = false) {
+  function vertex(p, n, r, active, shared = false, natural = false) {
     const c = color(n)
     if (active) {
       glow(p, r * 3.6, c, 0.35)
       if (shared) dot(p, r + 4, null, c + 'ba', 1.2)
       dot(p, r, c, '#ffffff56')
-    } else dot(p, r * 0.87, '#111528', '#35405b')
+    } else dot(p, r * 0.87, '#111528', natural ? c + '9e' : '#35405b')
     if (options.labels)
-      text(pitch(n), p, active ? noteInk(n) : muted, Math.max(10, Math.min(18, r * 0.79)), active ? 820 : 520)
+      text(
+        pitch(n),
+        p,
+        active ? noteInk(n) : natural ? ink : muted,
+        Math.max(10, Math.min(18, r * 0.79)),
+        active ? 820 : 520,
+      )
   }
 
-  function mesh({ ch, next, shared, key, previous }) {
-    const fade = options.playing ? clamp((phase * (ch.end - ch.start)) / 0.6) : 1
+  function scaleArrow(points, selected, step, r) {
+    const [ox, oy] = selected.origin || [cx, cy]
+    const distance = ([x, y], u, v) => Math.hypot(x - u, (y - v) * 1.5)
+    const from = points.filter((p) => p[2] === selected.tones[0])
+    const to = points.filter((p) => p[2] === selected.to % 12)
+    let a,
+      b,
+      best = Infinity
+    // Prefer the central copy of each note. For a tapped point start at that
+    // exact copy, taking the shortest available route to a visible neighbour.
+    for (const p of from) {
+      for (const q of to) {
+        const d = Math.hypot(p[0] - q[0], p[1] - q[1])
+        const cost = distance(p, ox, oy) * 3 + distance(q, cx, cy) + Math.max(0, d - step * 2) * 5
+        if (cost < best) {
+          a = p
+          b = q
+          best = cost
+        }
+      }
+    }
+    if (!a) return
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1]
+    const d = Math.hypot(dx, dy)
+    // Whole tones can skip over a vertex (C → G → D). Bow around it.
+    const bend = (d > step * 1.9 ? 0.82 : 0.19) * step * (a[1] < cy ? -1 : 1)
+    const control = [(a[0] + b[0]) / 2 - (dy / d) * bend, (a[1] + b[1]) / 2 + (dx / d) * bend]
+    const inset = (p, size) => {
+      const t = size / Math.hypot(p[0] - control[0], p[1] - control[1])
+      return [mix(p[0], control[0], t), mix(p[1], control[1], t)]
+    }
+    const start = inset(a, r + 5),
+      tip = inset(b, r + 6)
+    const angle = Math.atan2(tip[1] - control[1], tip[0] - control[0])
+    const wing = (k) => [tip[0] - 9 * Math.cos(angle + k), tip[1] - 9 * Math.sin(angle + k)]
+    ctx.save()
+    ctx.shadowColor = '#080912'
+    ctx.shadowBlur = 5
+    dot(a, r + 4, null, ink, 1.5)
+    dot(b, r + 2, null, color(b[2]), 1.7)
+    if (options.labels) text(pitch(b[2]), b, ink, Math.max(10, Math.min(18, r * 0.79)))
+    ctx.beginPath()
+    ctx.moveTo(...start)
+    ctx.quadraticCurveTo(...control, ...tip)
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 2
+    ctx.stroke()
+    path([wing(-0.5), tip, wing(0.5)], null, ink, 2, false)
+    ctx.restore()
+  }
+
+  function mesh({ ch, next, shared, key, previous }, interactive = false) {
+    const selected = interactive && options.selection
+    if (selected) {
+      ch = selected
+      next = null
+      shared = []
+    }
+    const fade = options.playing && !selected ? clamp((phase * (ch.end - ch.start)) / 0.6) : 1
     const step = small
-      ? Math.min(w / 5.15, Math.max(56, area * 0.31))
-      : Math.min(w / 7.3, Math.max(85, area * 0.315))
+      ? Math.min(w / 5.15, Math.max(interactive ? 44 : 56, area * 0.31))
+      : Math.min(w / 7.3, Math.max(interactive ? 44 : 85, area * 0.315))
     const dy = step * height
     const rx = Math.ceil(w / step / 2) + 1,
       ry = Math.ceil(h / dy / 2) + 2
     const pts = []
     const has = (chord, ps) => ps.every((p) => chord?.tones.includes(p[2]))
-    const point = (i, j) => [
-      cx + (i + j * 0.5 - 0.5) * step,
-      cy + (j + 0.49) * dy,
-      pc(key + 7 * i + 3 * j),
-    ]
+    const point = (i, j) => [cx + (i + j * 0.5 - 0.5) * step, cy + (j + 0.49) * dy, pc(key + 7 * i + 3 * j)]
     for (let j = -ry; j <= ry; j++) {
       for (let col = -rx; col <= rx; col++) {
         const i = col - Math.floor(j / 2)
@@ -157,11 +217,16 @@ export function createScene(canvas) {
         } else line(a, b, '#96a6ea2f')
       }
     }
-    const radius = Math.min(step * 0.202, 23)
+    const radius = Math.min(Math.max(11, step * 0.202), 23)
     for (const p of pts) {
       const n = p[2]
       const active = ch.tones.includes(n)
-      vertex(p, n, radius, active, shared.includes(n))
+      const natural =
+        interactive &&
+        Math.abs(p[0] - cx) < step * 2 &&
+        Math.abs(p[1] - cy) < step * 1.5 &&
+        pitch(n).length === 1
+      vertex(p, n, radius, active, shared.includes(n), natural)
       if (active && fade < 1 && !previous?.tones.includes(n)) {
         ctx.save()
         ctx.globalAlpha = 1 - fade
@@ -185,6 +250,22 @@ export function createScene(canvas) {
     ctx.fillStyle = shade
     ctx.fillRect(-2, -5, 4, 10)
     ctx.restore()
+    if (interactive) {
+      const targets = pts.filter(([x, y]) => {
+        if (x < 0 || x > w || y < radius || y > h - 44) return false
+        if (!small && h < 220 && Math.abs(x - cx) > w * 0.35) return false
+        return true
+      })
+      positionKeys(targets, Math.max(44, radius * 2 + 8), [w, h, key].join(), selected?.tones)
+      if (selected?.to) {
+        const central = targets.filter(
+          ([x, y]) =>
+            (x === selected.origin?.[0] && y === selected.origin[1]) ||
+            (x >= radius && x <= w - radius && Math.abs(y - cy) <= area / 2 - radius * 0.5),
+        )
+        scaleArrow(central, selected, step, radius)
+      }
+    }
   }
 
   function plr(data) {
@@ -235,12 +316,7 @@ export function createScene(canvas) {
     }
     for (let i = 0; i < 3; i++) {
       const j = (i + 1) % 3
-      line(
-        points[i],
-        points[j],
-        blend(points[i], points[j], color(from.tones[i]), color(from.tones[j])),
-        2.5,
-      )
+      line(points[i], points[j], blend(points[i], points[j], color(from.tones[i]), color(from.tones[j])), 2.5)
     }
     text(from.label, hub, ink, sz * 1.22, 800)
     for (const { end, into, focus } of outer) {
@@ -360,9 +436,7 @@ export function createScene(canvas) {
     const y = (m, i) => {
       const normalized = (high - m) / range
       const baseline = top + (low - top) * 0.55
-      return (
-        baseline + (i - (n - 1) / 2) * gap * 0.63 + (normalized - 0.5) * gap * Math.max(1, n - 1) * 0.37
-      )
+      return baseline + (i - (n - 1) / 2) * gap * 0.63 + (normalized - 0.5) * gap * Math.max(1, n - 1) * 0.37
     }
     rows.forEach(({ a, b, delta }, i) => {
       const from = [x1, y(a ?? b, i)],
@@ -417,7 +491,7 @@ export function createScene(canvas) {
     })
   }
 
-  const render = { mesh, plr, function: functional, voices: voice }
+  const render = { mesh: (data) => mesh(data, true), plr, function: functional, voices: voice }
   return function draw(view, data, time, settings) {
     options = settings
     size()
@@ -426,8 +500,9 @@ export function createScene(canvas) {
     const { start, end } = data.ch
     phase = clamp((time - start) / (end - start))
     const reserve = view === 'plr' && data.from ? 30 : 0
-    const top = small ? 104 : 12
-    const bottom = small ? 68 : 85
+    const compact = view === 'mesh' && h < 370
+    const top = small ? (compact ? 82 : 104) : 12
+    const bottom = compact ? 56 : small ? 68 : 85
     area = Math.max(128, h - top - bottom - reserve)
     cy = top + area / 2
     render[view](data)
