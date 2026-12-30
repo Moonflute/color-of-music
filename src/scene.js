@@ -88,13 +88,16 @@ export function createScene(canvas, positionKeys) {
       glow(p, r * 3.6, c, 0.35)
       if (shared) dot(p, r + 4, null, c + 'ba', 1.2)
       dot(p, r, c, '#ffffff56')
-    } else dot(p, r * 0.87, '#111528', natural ? c + '9e' : '#35405b')
+    } else if (natural) {
+      dot(p, r * 0.95, '#101327', c + 'bd', 1.3)
+      dot(p, r * 0.93, c + '12')
+    } else dot(p, r * 0.87, '#111528', '#404963')
     if (options.labels)
       text(
         pitch(n),
         p,
         active ? noteInk(n) : natural ? ink : muted,
-        Math.max(10, Math.min(18, r * 0.79)),
+        Math.max(10, Math.min(21, r * 0.75)),
         active ? 820 : 520,
       )
   }
@@ -140,7 +143,7 @@ export function createScene(canvas, positionKeys) {
     ctx.shadowBlur = 5
     dot(a, r + 4, null, ink, 1.5)
     dot(b, r + 2, null, color(b[2]), 1.7)
-    if (options.labels) text(pitch(b[2]), b, ink, Math.max(10, Math.min(18, r * 0.79)))
+    if (options.labels) text(pitch(b[2]), b, ink, Math.max(10, Math.min(21, r * 0.75)))
     ctx.beginPath()
     ctx.moveTo(...start)
     ctx.quadraticCurveTo(...control, ...tip)
@@ -159,14 +162,24 @@ export function createScene(canvas, positionKeys) {
       shared = []
     }
     const fade = options.playing && !selected ? clamp((phase * (ch.end - ch.start)) / 0.6) : 1
-    const step = small
-      ? Math.min(w / 5.15, Math.max(interactive ? 44 : 56, area * 0.31))
-      : Math.min(w / 7.3, Math.max(interactive ? 44 : 85, area * 0.315))
+    // Four staggered rows of 4, 3, 4, 3 notes cover all twelve pitch classes.
+    // Let this central group fill a narrow screen before showing repetitions.
+    const step = interactive
+      ? Math.min(w / 3.78, area / 3.2, 208)
+      : small
+        ? Math.min(w / 5.15, Math.max(56, area * 0.31))
+        : Math.min(w / 7.3, Math.max(85, area * 0.315))
     const dy = step * height
     const rx = Math.ceil(w / step / 2) + 1,
       ry = Math.ceil(h / dy / 2) + 2
     const pts = []
-    const has = (chord, ps) => ps.every((p) => chord?.tones.includes(p[2]))
+    const radius = interactive ? Math.max(10, Math.min(step * 0.226, 34)) : Math.min(step * 0.202, 23)
+    // Keep complete buttons clear of the chord label, tools and result caption.
+    // In a short landscape viewport the controls sit beside the lattice.
+    const side = h < 300 && w >= 530 ? Math.min(w * 0.26, 205) : radius + 5
+    const visible = ([x, y]) =>
+      !interactive || (x >= side && x <= w - side && Math.abs(y - cy) <= area / 2 - radius)
+    const has = (chord, ps) => ps.every((p) => chord?.tones.includes(p[2]) && visible(p))
     const point = (i, j) => [cx + (i + j * 0.5 - 0.5) * step, cy + (j + 0.49) * dy, pc(key + 7 * i + 3 * j)]
     for (let j = -ry; j <= ry; j++) {
       for (let col = -rx; col <= rx; col++) {
@@ -217,8 +230,8 @@ export function createScene(canvas, positionKeys) {
         } else line(a, b, '#96a6ea2f')
       }
     }
-    const radius = Math.min(Math.max(11, step * 0.202), 23)
-    for (const p of pts) {
+    const targets = pts.filter(visible)
+    for (const p of targets) {
       const n = p[2]
       const active = ch.tones.includes(n)
       const natural =
@@ -242,7 +255,7 @@ export function createScene(canvas, positionKeys) {
     // The outer repetitions are dimmer so the central triangles are easy to follow.
     ctx.save()
     ctx.translate(cx, cy)
-    ctx.scale(w / 2, Math.max(100, area * 0.72))
+    ctx.scale(Math.max(w / 2, step * 2.75), Math.max(100, Math.min(area * 0.82, step * 3.15)))
     const shade = ctx.createRadialGradient(0, 0, 0.28, 0, 0, 1.13)
     shade.addColorStop(0, '#08091200')
     shade.addColorStop(0.62, '#08091251')
@@ -251,20 +264,10 @@ export function createScene(canvas, positionKeys) {
     ctx.fillRect(-2, -5, 4, 10)
     ctx.restore()
     if (interactive) {
-      const targets = pts.filter(([x, y]) => {
-        if (x < 0 || x > w || y < radius || y > h - 44) return false
-        if (!small && h < 220 && Math.abs(x - cx) > w * 0.35) return false
-        return true
-      })
-      positionKeys(targets, Math.max(44, radius * 2 + 8), [w, h, key].join(), selected?.tones)
-      if (selected?.to) {
-        const central = targets.filter(
-          ([x, y]) =>
-            (x === selected.origin?.[0] && y === selected.origin[1]) ||
-            (x >= radius && x <= w - radius && Math.abs(y - cy) <= area / 2 - radius * 0.5),
-        )
-        scaleArrow(central, selected, step, radius)
-      }
+      // Extend the hit area beyond the visible disc, leaving a gap between neighbours.
+      const hitSize = Math.min(step, Math.max(44, Math.min(step * 0.75, 106)))
+      positionKeys(targets, hitSize, [w, h, key].join(), selected?.tones)
+      if (selected?.to) scaleArrow(targets, selected, step, radius)
     }
   }
 
@@ -500,9 +503,9 @@ export function createScene(canvas, positionKeys) {
     const { start, end } = data.ch
     phase = clamp((time - start) / (end - start))
     const reserve = view === 'plr' && data.from ? 30 : 0
-    const compact = view === 'mesh' && h < 370
-    const top = small ? (compact ? 82 : 104) : 12
-    const bottom = compact ? 56 : small ? 68 : 85
+    const meshView = view === 'mesh'
+    const top = meshView ? (h < 300 && w >= 530 ? 10 : 66) : small ? 104 : 12
+    const bottom = meshView ? (h < 300 ? 46 : 64) : small ? 68 : 85
     area = Math.max(128, h - top - bottom - reserve)
     cy = top + area / 2
     render[view](data)

@@ -20,9 +20,10 @@ for (const [i, n] of scale.slice(0, -1).entries()) {
   $('palette').append(item)
 }
 const player = new Player()
+const footer = document.querySelector('footer')
 const options = { labels: true, glow: 1 }
 const stamp = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
-const fill = (el) => el.style.setProperty('--pos', (100 * el.value) / el.max + '%')
+const fill = (el, target = el) => target.style.setProperty('--pos', (100 * el.value) / el.max + '%')
 const describe = (id, label) => {
   $(id).title = label
   $(id).setAttribute('aria-label', label)
@@ -161,10 +162,27 @@ $('glow').oninput = (e) => {
 }
 fill($('glow'))
 $('full').hidden = !document.fullscreenEnabled
-$('full').onclick = () =>
+$('full').onclick = () => {
+  $('options').hidePopover()
   document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
-document.onfullscreenchange = () =>
-  describe('full', document.fullscreenElement ? '전체 화면 종료' : '전체 화면')
+}
+document.onfullscreenchange = () => {
+  $('full').textContent = document.fullscreenElement ? '전체 화면 종료' : '전체 화면'
+}
+$('guide').onclick = () => $('options').hidePopover()
+
+function focusMesh(on) {
+  document.body.classList.toggle('focused', on)
+  $('focus').setAttribute('aria-pressed', on)
+  describe('focus', on ? '연주 화면 줄이기' : '연주 화면 넓히기')
+}
+$('focus').onclick = () => focusMesh(!document.body.classList.contains('focused'))
+function expandPlayer(on) {
+  $('playback').hidden = !on
+  $('expandPlayer').setAttribute('aria-expanded', on)
+  describe('expandPlayer', '코드 진행과 재생 설정 ' + (on ? '접기' : '펼치기'))
+}
+$('expandPlayer').onclick = () => expandPlayer($('playback').hidden)
 const relationButtons = [...document.querySelectorAll('[data-op]')]
 for (const button of relationButtons)
   button.onclick = () => {
@@ -179,7 +197,10 @@ $('key').onchange = () => {
 const views = [...document.querySelectorAll('nav button[data-view]')]
 function selectView() {
   const target = views.find((button) => button.dataset.view === location.hash.slice(1)) || views[0]
-  if (view !== target.dataset.view) practice.clear()
+  if (view !== target.dataset.view) {
+    focusMesh(false)
+    practice.clear()
+  }
   view = target.dataset.view
   options.op = ''
   current = -1
@@ -250,8 +271,13 @@ setVolume(volume)
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
 $('mute').onclick = () => setVolume(player.volume ? 0 : volume)
 window.onkeydown = (e) => {
-  if (e.key === 'Escape' && options.selection && !dialog.open && !document.querySelector(':popover-open'))
-    practice.clear()
+  if (e.key === 'Escape' && !dialog.open && !document.querySelector(':popover-open')) {
+    if (document.body.classList.contains('focused')) focusMesh(false)
+    else if (!$('playback').hidden) {
+      expandPlayer(false)
+      $('expandPlayer').focus()
+    } else if (options.selection) practice.clear()
+  }
   if (
     dialog.open ||
     e.altKey ||
@@ -358,7 +384,7 @@ function frame() {
     }
     $('position').value = time
     $('elapsed').textContent = stamp(time)
-    fill($('position'))
+    fill($('position'), footer)
     options.playing = player.playing
     draw(view, data, time, options)
     dirty = false
