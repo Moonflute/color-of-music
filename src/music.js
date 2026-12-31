@@ -11,23 +11,54 @@ const displayChord = (label) =>
     .replace(/(^|\/)([A-G]#?)/g, (_, slash, root) => slash + pitch(names.indexOf(root)))
     .replaceAll('#', '♯')
 
-// Fixed pitch classes across keys and octaves. Accidentals bridge adjacent colours.
+// Fixed-do hues at C4–B4. Accidentals bridge adjacent colours.
 const palette = [
-  '#ff6264', // C · 도
+  '#ff555b', // C · 도
   '#ff7d4b',
   '#ffa13f', // D · 레
   '#ffc34c',
-  '#ffe360', // E · 미
-  '#51dc84', // F · 파
+  '#ffda44', // E · 미
+  '#39d57a', // F · 파
   '#42d4ce',
-  '#47aaff', // G · 솔
+  '#37a2ff', // G · 솔
   '#6c88fa',
   '#535cc7', // A · 라
   '#9879f2',
-  '#cb82ff', // B · 시
+  '#c576ff', // B · 시
 ]
-export const color = (n) => palette[n % 12]
-export const noteInk = (n) => (n % 12 === 9 ? '#ffffff' : '#0d1021')
+
+// Keep hue fixed, deepen the bass and tint successive octaves towards white.
+// Cache hex strings because the canvas appends alpha and repaints during playback.
+function swatch(midi) {
+  const rgb = palette[midi % 12]
+    .slice(1)
+    .match(/../g)
+    .map((hex) => parseInt(hex, 16))
+  const steps = Math.floor(midi / 12) - 5
+  const max = Math.max(...rgb)
+  const removeGray = Math.min(...rgb) * (1 - 0.32 ** Math.max(0, -steps))
+  const channels = rgb.map((c) => {
+    if (steps >= 0) return Math.round(255 - (255 - c) * 0.53 ** steps)
+    const saturated = (c - removeGray) / (max - removeGray)
+    return Math.round(saturated * max * 0.87 ** -steps)
+  })
+  const linear = channels.map((c) => (c <= 10 ? c / 3294.6 : ((c / 255 + 0.055) / 1.055) ** 2.4))
+  const luma = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  return {
+    fill: '#' + channels.map((c) => c.toString(16).padStart(2, '0')).join(''),
+    ink: luma > 0.18 ? '#080912' : '#ffffff',
+  }
+}
+const swatches = Array.from({ length: 128 }, (_, midi) => swatch(midi))
+export const color = (midi) => swatches[midi].fill
+export const noteInk = (midi) => swatches[midi].ink
+
+// The lattice has one vertex per pitch class. Keep its actual registers for drawing.
+export function registers(notes) {
+  const byPitch = Array.from({ length: 12 }, () => [])
+  for (const midi of new Set(notes)) byPitch[midi % 12].push(midi)
+  return byPitch.map((group) => group.sort((a, b) => a - b))
+}
 
 export function chord(notes, start = 0, end = 1) {
   const tones = [...new Set(notes.map((n) => n % 12))]
@@ -55,7 +86,12 @@ export function chord(notes, start = 0, end = 1) {
   }
 }
 
-// Isolated chord exercise ending with B → C and F → E in the upper voices.
+// The resolution lesson uses exactly the final two voicings of this exercise.
+export const cadence = [
+  [43, 53, 59, 62],
+  [48, 52, 60, 67],
+]
+
 export function study() {
   const voicings = [
     [48, 59, 64, 67],
@@ -64,8 +100,7 @@ export function study() {
     [43, 59, 62, 65],
     [40, 55, 59, 62],
     [38, 53, 57, 60],
-    [43, 53, 59, 62],
-    [48, 52, 60, 67],
+    ...cadence,
   ]
   const chords = voicings.map((notes, i) => chord(notes, i * 3, i * 3 + 3))
   const notes = chords.flatMap((c) =>
@@ -130,8 +165,7 @@ export function parseMidi(bytes, fileName, signatures) {
         active
           .filter(
             (n) =>
-              Math.min(stop, n.ticks + n.durationTicks) - Math.max(tick, n.ticks) >=
-                (stop - tick) * 0.5 &&
+              Math.min(stop, n.ticks + n.durationTicks) - Math.max(tick, n.ticks) >= (stop - tick) * 0.5 &&
               pitches.some((p) => p % 12 === n.midi % 12) &&
               !pitches.includes(n.midi),
           )

@@ -65,7 +65,12 @@ export class Player {
     setTimeout(() => bus.disconnect(), 80)
   }
 
-  async preview(notes, duration = 1) {
+  preview(notes, duration = 1) {
+    return this.previewSequence([{ notes, duration }])
+  }
+
+  // Schedule the entire short exercise on one clock, including any changes of chord.
+  async previewSequence(frames) {
     this.stopPreview()
     const id = this.previewId
     await this.unlock()
@@ -73,8 +78,13 @@ export class Player {
     const bus = (this.previewBus = this.ctx.createGain())
     bus.connect(this.master)
     const start = this.ctx.currentTime
-    const velocity = 1.05 / Math.sqrt(notes.length)
-    for (const midi of notes) this.tone(midi, velocity, start, duration, bus)
+    let offset = 0
+    for (const { notes, duration } of frames) {
+      const velocity = 1.05 / Math.sqrt(notes.length)
+      for (const midi of notes) this.tone(midi, velocity, start + offset, duration, bus)
+      offset += duration
+    }
+    return { id, start }
   }
 
   pause() {

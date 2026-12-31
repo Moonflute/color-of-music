@@ -4,7 +4,7 @@ import { note } from './harmony.js'
 export const scale = [60, 62, 64, 65, 67, 69, 71, 72]
 const syllables = '도 도♯ 레 미♭ 미 파 파♯ 솔 라♭ 라 시♭ 시'.split(' ')
 const solfege = (n) => (n === 72 ? '높은 도' : syllables[n % 12])
-const intervals = [
+export const intervals = [
   '완전1도',
   '단2도',
   '장2도',
@@ -87,7 +87,7 @@ export function createPractice(player, change, message) {
     const button = document.createElement('button')
     button.dataset.midi = midi
     button.style.setProperty('--tone', color(midi))
-    button.style.setProperty('--ink', noteInk(midi))
+    button.style.setProperty('--tone-ink', noteInk(midi))
     button.setAttribute('aria-label', solfege(midi) + ' ' + note(midi))
     const label = document.createElement('small')
     label.textContent = note(midi)
@@ -107,6 +107,7 @@ export function createPractice(player, change, message) {
       el('meaning').textContent = result.meaning
       el('selection').textContent = result.detail
       result.origin = origin
+      result.notes = notes
     }
     for (const button of rail.children) {
       const midi = Number(button.dataset.midi)

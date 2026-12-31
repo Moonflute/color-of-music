@@ -3,11 +3,12 @@ export const pc = (n) => ((n % 12) + 12) % 12
 export const note = (n) => pitch(n) + (Math.floor(n / 12) - 1)
 export const directions = { P: '같은으뜸음', L: '이끈음 교환', R: '나란한조' }
 export const roles = {
-  T: { label: '토닉', color: '#83baff' },
-  S: { label: '서브도미넌트', color: '#58e4c2' },
-  D: { label: '도미넌트', color: '#ff8a82' },
-  X: { label: '미분류', color: '#b8afcd' },
+  T: { label: '토닉', color: '#83baff', light: '#205fba' },
+  S: { label: '서브도미넌트', color: '#58e4c2', light: '#00755c' },
+  D: { label: '도미넌트', color: '#ff8a82', light: '#bb4232' },
+  X: { label: '미분류', color: '#b8afcd', light: '#635c79' },
 }
+export const roleColor = (role, light) => (light ? roles[role].light : roles[role].color)
 
 export function triad(ch) {
   if (!['major', 'minor'].includes(ch?.quality)) return null

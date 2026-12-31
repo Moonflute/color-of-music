@@ -2,12 +2,13 @@ import '@fontsource-variable/manrope'
 import './style.css'
 import { readFile, release } from './files.js'
 import { study, pitch, color, noteInk, locate } from './music.js'
-import { estimateKey, keyAt, keyName, inspect, analyze, roles, transform } from './harmony.js'
+import { estimateKey, keyAt, keyName, inspect, analyze, roleColor, transform, note } from './harmony.js'
 import { guides, reading } from './reading.js'
 import { Player } from './audio.js'
 import { createScene } from './scene.js'
 import { createPractice, scale } from './practice.js'
 import { attachMeshGestures, home } from './mesh-view.js'
+import { createLearning } from './learning.js'
 
 const $ = (id) => document.getElementById(id)
 document.querySelectorAll('svg').forEach((el) => el.setAttribute('viewBox', '0 0 24 24'))
@@ -19,6 +20,13 @@ for (const [i, n] of scale.slice(0, -1).entries()) {
   key.textContent = pitch(n)
   item.append(key, '도레미파솔라시'[i])
   $('palette').append(item)
+}
+for (const midi of [48, 60, 72]) {
+  const label = document.createElement('b')
+  label.textContent = note(midi)
+  label.style.background = color(midi)
+  label.style.color = noteInk(midi)
+  $('octaveLegend').append(label)
 }
 const player = new Player()
 const footer = document.querySelector('footer')
@@ -35,11 +43,26 @@ let data,
   dirty = true,
   wasPlaying = false
 let timeout
+function applyTheme(light) {
+  options.light = light
+  document.documentElement.dataset.theme = light ? 'light' : 'dark'
+  document.querySelector('meta[name=theme-color]').content = light ? '#ffffff' : '#080912'
+  describe('theme', light ? '다크 테마로 전환' : '화이트 테마로 전환')
+  current = -1
+  dirty = true
+}
+applyTheme(document.documentElement.dataset.theme === 'light')
+$('theme').onclick = () => {
+  applyTheme(!options.light)
+  try {
+    localStorage.setItem('chroma-theme', document.documentElement.dataset.theme)
+  } catch {}
+}
 const practice = createPractice(
   player,
   (result) => {
     options.selection = result
-    if (data) setCanvasLabel()
+    if (data && view !== 'learn') setCanvasLabel()
     dirty = true
   },
   message,
@@ -90,6 +113,7 @@ function status(stage, value) {
   else $('progress').value = value
 }
 function showFiles(error) {
+  if (view === 'learn') learning.stop()
   practice.clear()
   $('processing').hidden = true
   $('fileOptions').hidden = false
@@ -105,6 +129,7 @@ function closeImport() {
 async function open(file) {
   if (!file) return
   practice.clear()
+  if (view === 'learn') learning.stop()
   pending?.abort()
   player.pause()
   const controller = (pending = new AbortController())
@@ -124,6 +149,7 @@ async function open(file) {
     }
     load(song)
     dialog.close()
+    if (view === 'learn') location.hash = 'mesh'
   } catch (error) {
     if (!signal.aborted)
       showFiles(
@@ -200,28 +226,36 @@ $('key').onchange = () => {
   dirty = true
 }
 const views = [...document.querySelectorAll('nav button[data-view]')]
+const learning = createLearning(player, message, () => setVolume(volume))
 function selectView() {
-  const target = views.find((button) => button.dataset.view === location.hash.slice(1)) || views[0]
+  const [page, topic] = location.hash.slice(1).split('/')
+  const target = views.find((button) => button.dataset.view === page) || views[0]
   if (view !== target.dataset.view) {
     focusMesh(false)
+    if (view === 'learn') learning.stop()
     practice.clear()
   }
   view = target.dataset.view
   options.op = ''
   current = -1
   document.body.dataset.view = view
+  $('learn').hidden = view !== 'learn'
+  for (const button of views) button.setAttribute('aria-pressed', button === target)
+  dirty = true
+  if (view === 'learn') {
+    player.pause()
+    learning.enter(topic)
+    return
+  }
   if (location.hash && location.hash.slice(1) !== view) history.replaceState(null, '', '#' + view)
   $('helpTitle').textContent = guides[view][0]
   $('explain').textContent = guides[view][1]
-  for (const button of views) button.setAttribute('aria-pressed', button === target)
-  dirty = true
 }
 for (const button of views)
   button.onclick = () => {
-    location.hash = button.dataset.view
+    if (view !== button.dataset.view) location.hash = button.dataset.view
   }
 window.addEventListener('hashchange', selectView)
-selectView()
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch((error) => console.warn('오프라인 저장 실패', error))
@@ -235,6 +269,7 @@ async function toggle() {
   if (player.playing) return player.pause()
   try {
     await player.unlock()
+    if (view === 'learn') return
     await player.play()
   } catch {
     message('브라우저의 오디오 재생 설정을 확인해 줘.')
@@ -276,6 +311,14 @@ setVolume(volume)
 $('volume').oninput = (e) => setVolume(Number(e.target.value))
 $('mute').onclick = () => setVolume(player.volume ? 0 : volume)
 window.onkeydown = (e) => {
+  if (view === 'learn') {
+    if (!dialog.open && e.key === 'Escape') learning.escape()
+    if (!dialog.open && e.code === 'Space' && !e.target.matches('select,input,button,a')) {
+      e.preventDefault()
+      learning.play()
+    }
+    return
+  }
   if (e.key === 'Escape' && !dialog.open && !document.querySelector(':popover-open')) {
     if (document.body.classList.contains('focused')) focusMesh(false)
     else if (!$('playback').hidden) {
@@ -321,7 +364,7 @@ function updateReading() {
 }
 function updateChord(index) {
   const { chords } = player.song
-  const { tones, label, start } = chords[index]
+  const { notes, tones, label, start } = chords[index]
   const auto = keyAt(player.song, start)
   if (current >= 0 && current !== index) options.op = ''
   const key = $('key').value === 'auto' ? auto : Number($('key').value)
@@ -340,12 +383,12 @@ function updateChord(index) {
     : '현재 코드'
   $('chord').textContent = label
   $('chord').classList.toggle('long', label.length >= 7)
-  const order = [...tones].sort((a, b) => ((a - tones[0] + 12) % 12) - ((b - tones[0] + 12) % 12))
+  const order = [...new Set(notes)].sort((a, b) => ((a - tones[0] + 12) % 12) - ((b - tones[0] + 12) % 12))
   $('tones').replaceChildren(
     ...order.map((n) => {
       const el = document.createElement('span')
       el.style.setProperty('--color', color(n))
-      el.textContent = pitch(n)
+      el.textContent = note(n)
       return el
     }),
   )
@@ -363,7 +406,7 @@ function updateChord(index) {
         )
         const roman = document.createElement('span')
         roman.textContent = role.roman
-        button.style.setProperty('--role', roles[role.role].color)
+        button.style.setProperty('--role', roleColor(role.role, options.light))
         button.append(roman)
       }
       button.title = stamp(ch.start) + ' · ' + ch.label
@@ -374,7 +417,7 @@ function updateChord(index) {
   )
 }
 function frame() {
-  if (dirty || wasPlaying || player.playing) {
+  if (view !== 'learn' && (dirty || wasPlaying || player.playing)) {
     const { song } = player
     const time = Math.min(song.duration, player.time)
     const index = locate(song.chords, time)
@@ -402,4 +445,5 @@ new ResizeObserver(() => {
 }).observe(document.querySelector('main'))
 document.fonts.ready.then(() => (dirty = true))
 load(study())
+selectView()
 frame()

@@ -1,19 +1,37 @@
-import { pitch, color, noteInk } from './music.js'
-import { pc, directions, transform, roles, degrees, note, keyName } from './harmony.js'
+import { pitch, color, noteInk, registers } from './music.js'
+import { pc, directions, transform, roles, degrees, note, keyName, roleColor } from './harmony.js'
 import { home, meshFrame } from './mesh-view.js'
 
 const turn = Math.PI * 2
 const height = Math.sqrt(0.75)
 const mix = (a, b, t) => a + (b - a) * t
 const clamp = (n) => Math.max(0, Math.min(1, n))
-const ink = '#edf0ff'
-const muted = '#969dbd'
-const dark = '#0d1021'
 const operations = Object.keys(directions)
+const dark = {
+  ink: '#edf0ff',
+  muted: '#969dbd',
+  paper: '#080912',
+  node: '#111528',
+  stroke: '#404963',
+  net: '#96a6ea2f',
+  future: '#c4c5f092',
+  badge: '#181c34',
+}
+const white = {
+  ink: '#191b36',
+  muted: '#5d6381',
+  paper: '#ffffff',
+  node: '#fafbff',
+  stroke: '#c5cce0',
+  net: '#6c78b339',
+  future: '#6269a5bb',
+  badge: '#ffffff',
+}
 
 export function createScene(canvas, positionKeys) {
   const ctx = canvas.getContext('2d')
   let w, h, cx, cy, area, small, scale, options, phase
+  let theme, ink, muted
   function size() {
     const ratio = Math.min(devicePixelRatio, 2)
     if (w === canvas.clientWidth && h === canvas.clientHeight && ratio === scale) return
@@ -83,21 +101,26 @@ export function createScene(canvas, positionKeys) {
   function center(points) {
     return [0, 1].map((i) => points.reduce((sum, p) => sum + p[i], 0) / points.length)
   }
-  function vertex(p, n, r, active, shared = false, natural = false) {
-    const c = color(n)
+  function vertex(p, n, r, active, shared = false, natural = false, notes = []) {
+    const midi = notes[0] ?? 60 + n
+    const c = color(midi)
     if (active) {
       glow(p, r * 3.6, c, 0.35)
       if (shared) dot(p, r + 4, null, c + 'ba', 1.2)
-      dot(p, r, c, '#ffffff56')
+      // Inside out, low to high. Keep the separate common-tone outline outside the disc.
+      for (let i = notes.length - 1; i > 0; i--) {
+        dot(p, r * (0.72 + (0.28 * i) / (notes.length - 1)), color(notes[i]), ink + '28')
+      }
+      dot(p, notes.length > 1 ? r * 0.72 : r, c, ink + '28')
     } else if (natural) {
-      dot(p, r * 0.95, '#101327', c + 'bd', 1.3)
-      dot(p, r * 0.93, c + '12')
-    } else dot(p, r * 0.87, '#111528', '#404963')
+      dot(p, r * 0.95, theme.node, c + 'c9', 1.3)
+      dot(p, r * 0.93, c + '17')
+    } else dot(p, r * 0.87, theme.node, theme.stroke)
     if (options.labels)
       text(
         pitch(n),
         p,
-        active ? noteInk(n) : natural ? ink : muted,
+        active ? noteInk(midi) : natural ? ink : muted,
         Math.max(8, Math.min(38, r * 0.75)),
         active ? 820 : 520,
       )
@@ -140,10 +163,10 @@ export function createScene(canvas, positionKeys) {
     const angle = Math.atan2(tip[1] - control[1], tip[0] - control[0])
     const wing = (k) => [tip[0] - 9 * Math.cos(angle + k), tip[1] - 9 * Math.sin(angle + k)]
     ctx.save()
-    ctx.shadowColor = '#080912'
+    ctx.shadowColor = theme.paper
     ctx.shadowBlur = 5
     dot(a, r + 4, null, ink, 1.5)
-    dot(b, r + 2, null, color(b[2]), 1.7)
+    dot(b, r + 2, null, color(selected.to), 1.7)
     if (options.labels) text(pitch(b[2]), b, ink, Math.max(8, Math.min(38, r * 0.75)))
     ctx.beginPath()
     ctx.moveTo(...start)
@@ -163,6 +186,9 @@ export function createScene(canvas, positionKeys) {
       next = null
       shared = []
     }
+    const pitches = registers(ch.notes)
+    const tint = (n) => color(pitches[n][0] ?? 60 + n)
+    const other = (chord, n) => color(chord.notes.find((midi) => midi % 12 === n) ?? 60 + n)
     const fade = options.playing && !selected ? clamp((phase * (ch.end - ch.start)) / 0.6) : 1
     const step = frame
       ? frame.step * camera.zoom
@@ -201,18 +227,18 @@ export function createScene(canvas, positionKeys) {
         for (const tip of [up, down]) {
           const face = [a, b, tip]
           if (has(ch, face)) {
-            path(face, blend(a, b, color(a[2]) + '60', color(b[2]) + '57'))
-            path(face, blend(tip, a, color(tip[2]) + '64', color(tip[2]) + '00'))
+            path(face, blend(a, b, tint(a[2]) + '60', tint(b[2]) + '57'))
+            path(face, blend(tip, a, tint(tip[2]) + '64', tint(tip[2]) + '00'))
             const mid = center(face)
             ctx.save()
-            ctx.shadowColor = '#040514'
+            ctx.shadowColor = theme.paper
             ctx.shadowBlur = 6
             text(pitch(a[2]) + (tip === down ? 'm' : ''), mid, ink, Math.min(32, step * 0.15), 740)
             ctx.restore()
           } else if (fade < 1 && has(previous, face)) {
             ctx.save()
             ctx.globalAlpha = 1 - fade
-            path(face, blend(a, b, color(a[2]) + '52', color(b[2]) + '43'))
+            path(face, blend(a, b, other(previous, a[2]) + '52', other(previous, b[2]) + '43'))
             ctx.restore()
           } else if (has(next, face)) path(face, '#a6aff815')
         }
@@ -228,14 +254,14 @@ export function createScene(canvas, positionKeys) {
         const active = has(ch, [a, b]),
           future = has(next, [a, b])
         if (active) {
-          line(a, b, blend(a, b, color(n), color(b[2])), small ? 2 : 2.6)
-          if (future) line(a, b, '#ffffff99', 0.9)
+          line(a, b, blend(a, b, tint(n), tint(b[2])), small ? 2 : 2.6)
+          if (future) line(a, b, ink + '99', 0.9)
         } else if (future) {
           ctx.lineDashOffset = options.playing ? -phase * 18 : 0
           ctx.setLineDash([4, 5])
-          line(a, b, '#c4c5f092', 1.6)
+          line(a, b, theme.future, 1.6)
           ctx.setLineDash([])
-        } else line(a, b, '#96a6ea2f')
+        } else line(a, b, theme.net)
       }
     }
     const targets = pts.filter(visible)
@@ -245,16 +271,16 @@ export function createScene(canvas, positionKeys) {
       const natural =
         frame && Math.abs(p[0] - cx) < step * 2 && Math.abs(p[1] - cy) < step * 1.5 && pitch(n).length === 1
       if (frame) ctx.globalAlpha = clamp(edge(p) / radius)
-      vertex(p, n, radius, active, shared.includes(n), natural)
+      vertex(p, n, radius, active, shared.includes(n), natural, pitches[n])
       if (active && fade < 1 && !previous?.tones.includes(n)) {
         ctx.save()
         ctx.globalAlpha = 1 - fade
-        dot(p, radius * (1.1 + fade * 0.9), null, color(n), 1.6)
+        dot(p, radius * (1.1 + fade * 0.9), null, tint(n), 1.6)
         ctx.restore()
       }
       if (!active && next?.tones.includes(n)) {
         ctx.setLineDash([3, 4])
-        dot(p, radius + 2, null, color(n) + 'ce')
+        dot(p, radius + 2, null, other(next, n) + 'ce')
         ctx.setLineDash([])
       }
     }
@@ -267,9 +293,9 @@ export function createScene(canvas, positionKeys) {
       Math.max(100, Math.min(area * 0.82, (frame?.step ?? step) * 3.15)),
     )
     const shade = ctx.createRadialGradient(0, 0, 0.28, 0, 0, 1.13)
-    shade.addColorStop(0, '#08091200')
-    shade.addColorStop(0.62, '#08091251')
-    shade.addColorStop(1, '#080912ed')
+    shade.addColorStop(0, theme.paper + '00')
+    shade.addColorStop(0.62, theme.paper + '3e')
+    shade.addColorStop(1, theme.paper + 'ed')
     ctx.fillStyle = shade
     ctx.fillRect(-2, -5, 4, 10)
     ctx.restore()
@@ -284,6 +310,8 @@ export function createScene(canvas, positionKeys) {
   function plr(data) {
     const { from, path: steps } = data
     if (!from) return mesh(data)
+    const pitches = registers(data.ch.notes)
+    const tint = (n) => color(pitches[n][0] ?? 60 + n)
     const active = options.op || steps?.[0]?.op
     const minor = from.quality === 'minor'
     const side = Math.min(w * (small ? 0.389 : 0.27), area * 0.475, 286, small ? Infinity : cx - 185)
@@ -295,18 +323,20 @@ export function createScene(canvas, positionKeys) {
     const sz = Math.max(11, Math.min(21, side * 0.125))
     const outer = []
     glow(hub, side * 1.4, '#7468ee', 0.1)
-    path(points, blend(points[0], points[2], color(from.tones[0]) + '65', color(from.tones[2]) + '62'))
-    path(points, blend(points[1], points[0], color(from.tones[1]) + '65', '#ffffff00'))
+    path(points, blend(points[0], points[2], tint(from.tones[0]) + '65', tint(from.tones[2]) + '62'))
+    path(points, blend(points[1], points[0], tint(from.tones[1]) + '65', '#ffffff00'))
     for (const op of operations) {
-      const { out, into, to } = transform(from, op)
+      const { out, into, to, delta } = transform(from, op)
       const opposite = points[from.tones.indexOf(out)]
       const edge = points.filter((p) => p !== opposite)
       const hinge = center(edge)
       const end = [2 * hinge[0] - opposite[0], 2 * hinge[1] - opposite[1]]
       const focus = op === active
-      const c = color(into)
+      const midi = pitches[out][0] + delta
+      const notes = [midi >= 0 && midi < 128 ? midi : 60 + into]
+      const c = color(notes[0])
       const face = [...edge, end]
-      outer.push({ end, into, focus })
+      outer.push({ end, into, focus, notes })
       path(
         face,
         blend(end, hinge, c + (focus ? '70' : '28'), focus ? '#9eb4ff33' : '#7783ff0c'),
@@ -314,11 +344,11 @@ export function createScene(canvas, positionKeys) {
         focus ? 2.1 : 1.2,
       )
       const [x, y] = center(face)
-      text(to.label, [x, y + sz * 0.34], focus ? '#ffffff' : '#c5c9e1', sz, 720)
-      text(op, [x, y - sz * 0.83], focus ? c : '#9da4c5', sz * 0.72, 820)
+      text(to.label, [x, y + sz * 0.34], focus ? ink : muted, sz, 720)
+      text(op, [x, y - sz * 0.83], focus ? ink : muted, sz * 0.72, 820)
       if (focus) {
         // The two common tones stay fixed as the third vertex folds across their edge.
-        line(edge[0], edge[1], '#ffffff3a', 9)
+        line(edge[0], edge[1], ink + '3a', 9)
         if (options.playing) {
           const t = (1 - Math.cos(Math.PI * clamp((phase - 0.4) / 0.55))) / 2
           const cursor = opposite.map((v, i) => mix(v, end[i], t))
@@ -329,15 +359,23 @@ export function createScene(canvas, positionKeys) {
     }
     for (let i = 0; i < 3; i++) {
       const j = (i + 1) % 3
-      line(points[i], points[j], blend(points[i], points[j], color(from.tones[i]), color(from.tones[j])), 2.5)
+      line(points[i], points[j], blend(points[i], points[j], tint(from.tones[i]), tint(from.tones[j])), 2.5)
     }
     text(from.label, hub, ink, sz * 1.22, 800)
-    for (const { end, into, focus } of outer) {
-      vertex(end, into, radius, focus)
-      if (!focus) dot(end, radius, null, color(into) + '80')
+    for (const { end, into, focus, notes } of outer) {
+      vertex(end, into, radius, focus, false, false, notes)
+      if (!focus) dot(end, radius, null, color(notes[0]) + '80')
     }
     from.tones.forEach((n, i) =>
-      vertex(points[i], n, radius, true, active && transform(from, active).shared.includes(n)),
+      vertex(
+        points[i],
+        n,
+        radius,
+        true,
+        active && transform(from, active).shared.includes(n),
+        false,
+        pitches[n],
+      ),
     )
   }
 
@@ -350,13 +388,14 @@ export function createScene(canvas, positionKeys) {
     const theta = (i) => -Math.PI / 2 + (i * turn) / 7
     const at = (i, dist = r) => [cx + dist * Math.cos(theta(i)), cy + dist * Math.sin(theta(i))]
     const centerPoint = [cx, cy]
-    glow(centerPoint, r * 1.64, roles[current.role].color, 0.14)
+    const roleInk = (role) => roleColor(role, options.light)
+    glow(centerPoint, r * 1.64, roleInk(current.role), 0.14)
     for (const [role, start, stop] of [
       ['T', -0.5, major ? 2.5 : 1.5],
       ['S', major ? 2.5 : 1.5, 4.5],
       ['D', 4.5, 6.5],
     ]) {
-      const c = roles[role].color
+      const c = roleInk(role)
       ctx.beginPath()
       ctx.arc(cx, cy, r, theta(start) + 0.04, theta(stop) - 0.04)
       ctx.strokeStyle = c + (current.role === role ? '36' : '16')
@@ -371,12 +410,12 @@ export function createScene(canvas, positionKeys) {
       const outside = at(angle, r + size * 1.35 + (role === 'D' ? 28 : role === 'T' ? 20 : 13))
       text(roles[role].label, outside, c, Math.max(10, size * 0.59), 670)
     }
-    dot(centerPoint, r * 0.617, '#10132b', roles[current.role].color + '61')
+    dot(centerPoint, r * 0.617, theme.node, roleInk(current.role) + '61')
     text(keyName(key), [cx, cy - r * 0.28], muted, Math.max(11, size * 0.65))
     text(
       current.roman,
       [cx, cy],
-      roles[current.role].color,
+      roleInk(current.role),
       Math.min(r * 0.326, (r * 1.57) / (current.roman.length || 1)),
       760,
     )
@@ -391,7 +430,7 @@ export function createScene(canvas, positionKeys) {
         j = order.indexOf(next.i)
       const d = ((j - i + 10) % 7) - 3
       const arc = (t) => at(i + d * t, r * 0.7)
-      const c = roles[next.role].color
+      const c = roleInk(next.role)
       path(
         Array.from({ length: 56 }, (_, k) => arc(k / 55)),
         null,
@@ -415,16 +454,16 @@ export function createScene(canvas, positionKeys) {
       const p = at(i),
         active = current.i === id,
         future = next.i === id
-      const c = roles[degree.role].color
+      const c = roleInk(degree.role)
       if (active) glow(p, size * 2.5, c, 0.45)
       if (future) {
         ctx.setLineDash([3, 3])
         dot(p, size * 1.2, null, c, 1.5)
         ctx.setLineDash([])
       }
-      dot(p, size, active ? c : '#11162b', c, active ? 2 : 1)
+      dot(p, size, active ? c : theme.node, c, active ? 2 : 1)
       const name = active ? ch.label : future ? to.label : degree.label
-      text(name, p, active ? dark : ink, Math.min(size * 0.72, (size * 2.7) / name.length), 770)
+      text(name, p, active ? theme.paper : ink, Math.min(size * 0.72, (size * 2.7) / name.length), 770)
     })
   }
 
@@ -442,7 +481,7 @@ export function createScene(canvas, positionKeys) {
       [x2, next?.label || '끝'],
     ])
       text(title, [x, top], ink, small ? 16 : 21, 730)
-    text('→', [cx, top], '#818ab1', 20)
+    text('→', [cx, top], muted, 20)
     const notes = rows.flatMap(({ a, b }) => [a, b]).filter((v) => v != null)
     const high = Math.max(...notes),
       range = Math.max(1, high - Math.min(...notes))
@@ -478,7 +517,7 @@ export function createScene(canvas, positionKeys) {
       ]) {
         if (m == null) continue
         glow(p, radius * 2.4, color(m), 0.25)
-        dot(p, radius, color(m))
+        dot(p, radius, color(m), ink + '26')
         if (options.labels)
           text(note(m), p, noteInk(m), Math.min(radius * 0.72, (radius * 2.78) / note(m).length), 800)
       }
@@ -495,9 +534,9 @@ export function createScene(canvas, positionKeys) {
       const bh = Math.min(28, gap * 0.66)
       ctx.beginPath()
       ctx.roundRect(cx - width / 2, mid[1] - bh / 2, width, bh, 10)
-      ctx.fillStyle = '#181c34'
+      ctx.fillStyle = theme.badge
       ctx.fill()
-      ctx.strokeStyle = delta === 0 ? '#465075' : d + '88'
+      ctx.strokeStyle = delta === 0 ? theme.stroke : d + '99'
       ctx.lineWidth = 1
       ctx.stroke()
       text(badge, mid, delta === 0 ? muted : ink, Math.min(small ? 12 : 14, bh * 0.55))
@@ -507,6 +546,9 @@ export function createScene(canvas, positionKeys) {
   const render = { plr, function: functional, voices: voice }
   return function draw(view, data, time, settings) {
     options = settings
+    theme = options.light ? white : dark
+    ink = theme.ink
+    muted = theme.muted
     size()
 
     ctx.clearRect(0, 0, w, h)

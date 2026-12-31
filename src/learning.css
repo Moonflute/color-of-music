@@ -1,0 +1,559 @@
+body[data-view='learn'] {
+  grid-template-rows: var(--header) minmax(0, 1fr);
+}
+body[data-view='learn'] :is(footer, main > :not(#learn, #message)) {
+  display: none;
+}
+#learn:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  padding: 0 var(--pad) max(18px, env(safe-area-inset-bottom));
+}
+#chapters {
+  display: flex;
+  justify-content: center;
+  gap: clamp(18px, 4vw, 50px);
+  counter-reset: part;
+  margin-top: clamp(4px, 1.8vh, 24px);
+}
+#chapters a {
+  position: relative;
+  line-height: 44px;
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+  color: var(--muted);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  counter-increment: part;
+}
+#chapters a::before {
+  content: counter(part, decimal-leading-zero);
+  font-size: 11px;
+  font-weight: 750;
+  margin-right: 7px;
+  opacity: 0.8;
+}
+#chapters a[aria-current='page'] {
+  color: var(--lavender);
+}
+#chapters a[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--lavender);
+}
+.lesson {
+  width: min(1130px, 100%);
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr);
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'visual head' 'visual controls';
+  gap: 0 clamp(24px, 6vw, 90px);
+  align-items: center;
+  align-content: center;
+  margin: auto;
+  max-height: 900px;
+  min-height: 415px;
+}
+.lessonHead {
+  grid-area: head;
+  align-self: end;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+#lessonTitle {
+  margin: 0;
+  font-size: clamp(32px, 3vw, 52px);
+  line-height: 1.18;
+  letter-spacing: -0.055em;
+  font-weight: 720;
+  white-space: nowrap;
+}
+#lessonName {
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  word-break: keep-all;
+}
+[data-topic='resolution'] #lessonName {
+  white-space: nowrap;
+}
+#quiz {
+  margin-left: auto;
+  background: var(--soft);
+  color: var(--lavender);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  white-space: nowrap;
+  height: 40px;
+  padding-inline: 13px;
+}
+#quiz[aria-pressed='true'] {
+  background: var(--active);
+  border-color: var(--lavender);
+}
+#root {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 640;
+  background: var(--panel);
+  color: var(--detail);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 10px;
+  height: 40px;
+  cursor: pointer;
+}
+.illustration {
+  grid-area: visual;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+#diagram {
+  position: relative;
+  width: min(100%, calc(98cqh * var(--ratio)), 630px);
+  aspect-ratio: var(--ratio);
+  container-type: inline-size;
+}
+#diagram .drawing {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  overflow: visible;
+  stroke: none;
+  stroke-width: 1;
+}
+#discs button {
+  position: absolute;
+  translate: -50% -50%;
+  width: 19cqw;
+  height: 19cqw;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  white-space: nowrap;
+  gap: 1px;
+  padding: 0;
+  background: var(--tone);
+  color: var(--tone-ink);
+  font-size: 5.7cqw;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--tone) 82%, var(--ink));
+  box-shadow:
+    0 0 0 1.15cqw color-mix(in srgb, var(--tone) 16%, transparent),
+    0 0 12cqw color-mix(in srgb, var(--tone) 40%, transparent);
+  transition:
+    left 300ms,
+    top 300ms,
+    background-color 220ms,
+    transform 150ms,
+    opacity 180ms;
+  -webkit-tap-highlight-color: transparent;
+}
+#discs button span {
+  font-size: 3.55cqw;
+  font-weight: 740;
+  letter-spacing: 0.01em;
+}
+#discs button small {
+  color: var(--detail);
+  display: block;
+  position: absolute;
+  top: calc(100% + 2cqw);
+  font-size: 3.75cqw;
+  white-space: nowrap;
+  font-weight: 620;
+}
+#discs .top small {
+  top: auto;
+  bottom: calc(100% + 2cqw);
+}
+#learn[data-topic='resolution'] #discs button {
+  width: 15.2cqw;
+  height: 15.2cqw;
+  font-size: 4.85cqw;
+}
+#learn[data-topic='resolution'] #discs button.outer {
+  width: 13.3cqw;
+  height: 13.3cqw;
+  box-shadow: 0 0 6cqw color-mix(in srgb, var(--tone) 25%, transparent);
+}
+#discs button::after {
+  content: '';
+  position: absolute;
+  inset: -1.5cqw;
+  border: 1.5px solid var(--tone);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 160ms;
+}
+#discs .quiet {
+  background-color: color-mix(in srgb, var(--tone) 42%, var(--paper));
+  color: var(--detail);
+  box-shadow: none;
+}
+#discs button.sounding {
+  opacity: 1;
+  transform: scale(1.07);
+}
+#discs button.sounding::after,
+#discs button:hover::after {
+  opacity: 1;
+}
+.lessonBody {
+  grid-area: controls;
+  align-self: start;
+  display: grid;
+  gap: 20px;
+}
+#lessonText {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.75;
+  min-height: 5.25em;
+  word-break: keep-all;
+  letter-spacing: -0.02em;
+  color: var(--detail);
+  text-wrap: pretty;
+  white-space: pre-line;
+}
+#qualities:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 7px;
+}
+.lessonBody button {
+  font-size: 15px;
+  height: 46px;
+  background: var(--panel);
+  color: var(--detail);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-weight: 660;
+  white-space: nowrap;
+}
+.lessonBody button:hover {
+  background: var(--hover);
+}
+#qualities button {
+  grid-column: span 3;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+#qualities button:nth-child(n + 5) {
+  grid-column: span 4;
+}
+#qualities [aria-pressed='true'],
+#strands .playing {
+  color: var(--selected);
+  background: var(--active);
+  border-color: var(--lavender);
+}
+#strands:not([hidden]),
+#intervalStep:not([hidden]),
+.lessonActions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#strands button,
+#intervalStep #distance,
+.lessonActions button {
+  flex: 1;
+}
+#intervalStep button {
+  width: 44px;
+  font-size: 22px;
+}
+#intervalStep button:disabled {
+  color: var(--disabled);
+  background: var(--soft);
+  cursor: default;
+}
+#intervalStep #distance {
+  height: 40px;
+  margin: 0 8px;
+}
+.lessonActions button {
+  height: 52px;
+  border-radius: 14px;
+}
+#hear {
+  background: var(--lavender);
+  color: var(--paper);
+  border-color: transparent;
+}
+#hear:hover {
+  background: color-mix(in srgb, var(--lavender) 90%, var(--ink));
+}
+#unmuteLesson {
+  flex: 0 0 42px;
+  color: var(--error);
+}
+.lessonActions svg {
+  width: 18px;
+  height: 18px;
+}
+.lessonActions .playing {
+  box-shadow: 0 0 0 3px var(--active);
+}
+.lessonActions .playing svg {
+  display: none;
+}
+.lessonActions .playing::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@media (min-width: 800px) {
+  .lesson {
+    grid-template-rows: auto auto;
+    align-content: center;
+  }
+  .illustration {
+    align-self: center;
+    height: clamp(345px, 65dvh, 645px);
+  }
+}
+@media (min-width: 800px) and (max-width: 1030px) {
+  .lessonHead {
+    gap: 7px;
+  }
+  #lessonName {
+    font-size: 14px;
+  }
+}
+@media (max-width: 799px) and (min-height: 501px), (max-width: 539px) {
+  .lesson {
+    width: min(100%, 520px);
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(220px, 1fr) auto;
+    grid-template-areas: 'head' 'visual' 'controls';
+    min-height: 0;
+    gap: clamp(8px, 1.35vh, 20px) 0;
+    padding-top: clamp(14px, 3.2vh, 32px);
+  }
+  #learn[data-topic='resolution'] .lesson {
+    grid-template-rows: auto minmax(264px, 1fr) auto;
+  }
+  .lessonHead {
+    padding: 0 4px;
+    gap: 10px;
+  }
+  #lessonTitle {
+    font-size: clamp(26px, 7.5vw, 34px);
+  }
+  #lessonName {
+    font-size: 14px;
+  }
+  #chapters {
+    width: min(100%, 520px);
+    justify-content: space-around;
+    gap: 0;
+    margin-top: 4px;
+  }
+  #chapters a {
+    font-size: 14px;
+  }
+  #chapters a::before {
+    font-size: 10px;
+    margin-right: 4px;
+  }
+  .lessonBody {
+    gap: clamp(12px, 2.1vh, 19px);
+  }
+  #lessonText {
+    min-height: 4.88em;
+    line-height: 1.62;
+    text-align: center;
+    text-wrap: balance;
+    font-size: clamp(14px, 3.95vw, 16px);
+    padding: 0 5px;
+  }
+}
+@media (max-width: 370px) {
+  #chapters a::before {
+    display: none;
+  }
+  .lessonHead {
+    gap: 6px;
+    padding-inline: 0;
+  }
+  #root,
+  #quiz {
+    font-size: 13px;
+    padding: 0 4px;
+    height: 36px;
+  }
+  .lessonActions button {
+    font-size: 13px;
+    gap: 5px;
+  }
+}
+@media (max-height: 710px) {
+  #chapters {
+    margin-top: 0;
+  }
+  #chapters a {
+    line-height: 39px;
+  }
+  .lesson {
+    padding-top: 8px;
+  }
+  .lessonBody {
+    gap: 10px;
+  }
+  #qualities button {
+    height: 40px;
+  }
+  .lessonActions button {
+    height: 44px;
+  }
+  #learn:not([hidden]) {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 610px) and (max-width: 539px) {
+  .lesson {
+    padding-top: 4px;
+    row-gap: 4px;
+    grid-template-rows: auto minmax(208px, 1fr) auto;
+  }
+  #learn[data-topic='resolution'] .lesson {
+    grid-template-rows: auto minmax(244px, 1fr) auto;
+  }
+  #lessonText {
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 3em;
+  }
+  #lessonTitle {
+    font-size: 24px;
+  }
+  #root,
+  #quiz {
+    height: 33px;
+  }
+  .lessonBody {
+    gap: 7px;
+  }
+}
+@media (min-width: 540px) and (max-height: 500px) {
+  .lesson {
+    min-height: 265px;
+    grid-template-columns: minmax(0, 1fr) minmax(285px, 0.9fr);
+    grid-template-rows: auto auto;
+    gap: 0 18px;
+  }
+  .illustration {
+    height: max(244px, 100dvh - 116px);
+  }
+  #lessonTitle {
+    font-size: 23px;
+  }
+  #root,
+  #quiz {
+    font-size: 12px;
+    height: 32px;
+    padding-inline: 6px;
+  }
+  .lessonHead {
+    gap: 6px;
+  }
+  .lessonHead {
+    padding-bottom: 7px;
+  }
+  #lessonName {
+    font-size: 13px;
+  }
+  #lessonText {
+    font-size: 13px;
+    min-height: 4.5em;
+    line-height: 1.5;
+  }
+  .lessonBody button {
+    font-size: 13px;
+  }
+  #qualities button {
+    height: 34px;
+    font-size: 14px;
+  }
+  #qualities {
+    gap: 4px;
+  }
+  .lessonActions button {
+    height: 38px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #learn * {
+    transition: none !important;
+  }
+  #discs button.sounding {
+    transform: none;
+  }
+}
+
+@media (min-width: 540px) and (max-height: 354px) {
+  #learn:not([hidden]) {
+    padding-inline: 9px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  #chapters a {
+    line-height: 32px;
+    font-size: 13px;
+  }
+  .lesson {
+    min-height: 230px;
+    grid-template-columns: minmax(0, 1fr) minmax(266px, 1fr);
+    padding-top: 0;
+    column-gap: 12px;
+  }
+  .illustration {
+    height: calc(100dvh - 88px);
+  }
+  .lessonHead {
+    padding-bottom: 4px;
+    gap: 4px;
+  }
+  #lessonTitle {
+    font-size: 21px;
+  }
+  #lessonName {
+    font-size: 12px;
+  }
+  .lessonBody {
+    gap: 6px;
+  }
+  #lessonText {
+    font-size: 12px;
+    min-height: 4.3em;
+    line-height: 1.4;
+  }
+  #qualities button {
+    height: 33px;
+  }
+  #learn[data-topic='resolution'] #discs button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
